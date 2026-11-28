@@ -32,17 +32,14 @@
 					</a>
 
 					{%- comment -%}
-						Newsletter form.
-						FLAG (2026-06-10 brief §8): this posts to the Shopify customer
-						form — Klaviyo Form Submission wiring is not configured anywhere
-						in the theme yet. Swap to a Klaviyo embed/form when flows are set.
-					{%- endcomment -%}
-					{%- comment -%}
-						Same tags as the offer popup (sections/offer-popup.liquid) so Tom
-						segments both in Klaviyo, with src: naming the page this one
-						footer sat on. ad:/camp: are filled from the landing URL on
-						submit by snippets/signup-offer.liquid, which also applies the
-						code on the way back (offer_code lands on the success block).
+						Newsletter form. Sent straight to Klaviyo by
+						snippets/signup-offer.liquid, with no page load (Tom, 12 Oct
+						2026), the same way as the offer popup
+						(sections/offer-popup.liquid). signup_src names the page this
+						one footer sat on, so Tom can segment both in Klaviyo; the
+						landing URL's ad and campaign, the page language and the code
+						are added by signup-offer, which also applies the code and
+						shows the success line in place.
 					{%- endcomment -%}
 					{%- liquid
 						assign footer_signup_src = 'footer'
@@ -51,19 +48,18 @@
 						elsif template.name == 'product' and product.handle == 'aira-kit'
 							assign footer_signup_src = 'footer-product'
 						endif
-						assign footer_signup_tags = 'newsletter, popup-v2, src:' | append: footer_signup_src | append: ', ad:none, camp:none'
 					-%}
 					{%- render 'newsletter-form',
 						form_id: 'footer-newsletter',
-						tags: footer_signup_tags,
+						mode: 'klaviyo',
+						signup_form: 'footer',
+						signup_src: footer_signup_src,
 						heading: section.settings.newsletter_heading,
 						body_html: section.settings.newsletter_body,
 						placeholder: section.settings.newsletter_placeholder,
 						button_label: section.settings.newsletter_button,
 						layout: 'inline',
-						show_states: true,
-						success_text: section.settings.newsletter_success,
-						offer_code: settings.offer_discount_code
+						success_text: section.settings.newsletter_success
 					-%}
 
 					{%- comment -%} Social icons {%- endcomment -%}
@@ -193,22 +189,16 @@
 	var form = section.querySelector('#footer-newsletter');
 	if (!form) return;
 
-	/* The customer-form redirect carries the posting form's anchor — the only
-	   per-form signal, since posted_successfully? and form.errors are
-	   page-global (see snippets/newsletter-form.liquid). */
-	if (window.location.hash === '#footer-newsletter') {
-		/* Guard on top of native anchor scroll: late-loading media can push the
-		   footer after first paint. Instant, so reduced-motion is respected.
-		   Covers both the success and the error re-render. */
-		form.scrollIntoView();
-	} else {
-		/* Any other customer form's error re-render paints the page-global error
-		   into this form too; drop it so the footer stays a clean, pristine form.
-		   Stated as "not my anchor" rather than naming the popups, so a further
-		   form on the page cannot reintroduce the bug. */
-		var stray = form.querySelector('[data-newsletter-error]');
-		if (stray) { stray.remove(); }
-	}
+	/* snippets/signup-offer.liquid sends the signup and shows the result in
+	   place; this is the footer's own analytics on top. Custom pixels only.
+	   A filled honeypot (trapped) is not a signup. */
+	form.addEventListener('aira:signup:success', function (e) {
+		var detail = e.detail || {};
+		if (detail.trapped) return;
+		if (window.Shopify && Shopify.analytics && Shopify.analytics.publish) {
+			Shopify.analytics.publish('aira_signup_submit', { form: 'footer', src: detail.src });
+		}
+	});
 })();
 
 (function () {

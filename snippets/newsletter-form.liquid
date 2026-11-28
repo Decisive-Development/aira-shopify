@@ -1,60 +1,79 @@
 {%- comment -%}
-	Newsletter form — the one email-capture form in the theme.
+	Newsletter form — the one email-capture form in the theme. Used by the
+	footer and by both popups; do not hand-roll another one.
 
-	Wraps Shopify's `customer` form (which is what creates the subscriber that
-	Klaviyo syncs server-side). Used by the footer and by both popups;
-	do not hand-roll another one.
+	Two modes, one markup:
+
+	  'shopify' (default)  wraps Shopify's `customer` form. The QR insert's
+	                       popup (sections/newsletter-popup.liquid) is the only
+	                       one left on it.
+	  'klaviyo'            a plain <form> that snippets/signup-offer.liquid sends
+	                       straight to Klaviyo and answers in place, with no page
+	                       load. The footer and the offer popup (Tom, 12 Oct
+	                       2026). It has no action, no form_type and no
+	                       contact[...] names, and carries data-nocaptcha, so
+	                       Shopify's captcha bootstrap never binds it and a
+	                       signup can never be sent to /challenge.
 
 	Parameters:
 	  form_id        {String}  unique id for the form                    (required)
-	  tags           {String}  comma list for contact[tags]              (default: 'newsletter')
+	  mode           {String}  'shopify' | 'klaviyo'                     (default: 'shopify')
+	  tags           {String}  shopify mode: comma list for contact[tags] (default: 'newsletter')
 	  heading        {String}  optional heading rendered above the field
 	  heading_classes {String} classes on that heading  (default: the footer's)
 	  body_html      {String}  optional supporting copy (may contain markup)
-	  intro_on_success {Boolean} keep heading/body_html above the success block
-	                             (default: true; false drops them once posted)
+	  intro_on_success {Boolean} shopify mode: keep heading/body_html above the
+	                             success block (default: true; false drops them
+	                             once posted)
 	  placeholder    {String}  email input placeholder                   (default: 'Your email')
 	  button_label   {String}  submit label                              (default: 'Subscribe')
 	  button_variant {String}  cta-button variant for the submit         (default: 'solid')
 	  layout         {String}  'inline' (footer) | 'stacked' (popup)     (default: 'inline')
 	  surface        {String}  'light' | 'dark' — passed to cta-button   (default: 'light')
-	  fields_html    {String}  optional extra markup between the email field and
-	                           the submit (the offer popup's client-side error line)
-	  show_states    {Boolean} render success/error blocks               (default: false)
+	  show_states    {Boolean} shopify mode: render success/error blocks (default: false)
 	  success_text   {String}  copy for the success block
 	  success_heading {String} optional Satoshi line above success_text
 	  success_html   {String}  optional markup rendered after success_text inside
-	                           the success block (the offer popup's step 3)
+	                           the success block (the offer popup's screen 4)
 	  success_icon   {Boolean} teal check circle above the success block (default: false)
 	  success_plain  {Boolean} no box around the success block (no background,
 	                           radius or padding); the content sits on the
 	                           surface itself (default: false)
 	  success_classes {String} extra classes on the success block (e.g. 'text-center')
-	  offer_code     {String}  discount code this signup earns. Rendered ONLY on
-	                           the success block, as data-offer-code, so it never
-	                           sits in the page source before a post succeeds.
-	                           snippets/signup-offer.liquid reads it on the
-	                           redirect and applies it to the checkout.
-	  offer_days     {Number}  how long the popup stays away after this signup
-	                           (data-offer-days, default 30)
 	  attributes     {String}  raw extra attributes for the email <input>
 
-	NOTE on `show_states`: `posted_successfully?` and `form.errors` are
-	page-global — every `{% form 'customer' %}` on the page reports them after
-	any customer form posts. The per-form signal is the redirect anchor
-	(`#<form_id>`), which the popup and footer section scripts read to decide
-	which form owns the state. Success blocks therefore render in BOTH opted-in
-	forms by design (both messages are true; the non-target one is hidden or
-	below the fold) — never remove one in JS, there is no form behind it to
-	restore. A stray error block in the non-posting form IS removed by the
-	section scripts, via [data-newsletter-error].
+	Klaviyo mode only:
+	  signup_form    {String}  which form this is: 'popup' | 'footer'. Names the
+	                           form in analytics and in Klaviyo's source
+	                           ("aira popup", "aira footer").
+	  signup_src     {String}  the profile's aira_signup_src (popup-index,
+	                           footer-product, ...)
+	  sending_label  {String}  submit label while the request is out
+	                           (default: snippets.newsletter_form.sending)
+	  error_text     {String}  the line shown when the signup did not go through
+	                           (default: snippets.newsletter_form.error_network)
+	  offer_days     {Number}  how long the offer popup stays away after this
+	                           signup (data-offer-days, default 30)
 
-	Submission is a native full-page POST, never fetch: Shopify injects an
-	invisible captcha into the customer form and may route the post through
-	/challenge. The redirect comes back as ?customer_posted=true#<form_id>.
+	Klaviyo mode renders the field row, a hidden error line and the hidden
+	success block together; signup-offer shows the right one. The discount code
+	is never in this markup: signup-offer holds it and writes it into any
+	[data-signup-code] element inside the form once a signup succeeds. The
+	honeypot is a text field no visitor can see or reach; its made-up name keeps
+	browser autofill out of it.
+
+	NOTE on `show_states` (shopify mode): `posted_successfully?` and
+	`form.errors` are page-global — every `{% form 'customer' %}` on the page
+	reports them after any customer form posts. The per-form signal is the
+	redirect anchor (`#<form_id>`), which the section script reads to decide
+	whether its form owns the state. That post is a native full-page POST, never
+	fetch: Shopify injects an invisible captcha into the customer form and may
+	route the post through /challenge. The redirect comes back as
+	?customer_posted=true#<form_id>.
 {%- endcomment -%}
 
 {%- liquid
+	assign nf_mode        = mode         | default: 'shopify'
 	assign nf_tags        = tags         | default: 'newsletter'
 	assign nf_placeholder = placeholder  | default: 'Your email'
 	assign nf_label       = button_label | default: 'Subscribe'
@@ -73,103 +92,183 @@
 		assign nf_wrap_classes  = 'flex flex-col gap-3'
 		assign nf_input_classes = 'w-full'
 		assign nf_btn_classes   = 'w-full text-center'
+		assign nf_error_classes = 'text-sm font-semibold text-highlight'
 	else
 		assign nf_wrap_classes  = 'flex flex-col sm:flex-row gap-2'
 		assign nf_input_classes = 'w-full sm:w-70'
 		assign nf_btn_classes   = 'shrink-0 w-full sm:w-auto text-center'
+		assign nf_error_classes = 'mt-2 text-sm font-semibold text-highlight'
+	endif
+
+	if nf_mode == 'klaviyo'
+		assign nf_email_name = 'email'
+		assign nf_sending_default = 'snippets.newsletter_form.sending' | t
+		assign nf_sending = sending_label | default: nf_sending_default
+		assign nf_error_default = 'snippets.newsletter_form.error_network' | t
+		assign nf_error_text = error_text | default: nf_error_default
+		# The button dims while a signup is out; both classes already ship for
+		# the offer popup's Continue button.
+		assign nf_btn_classes = nf_btn_classes | append: ' disabled:opacity-40 disabled:cursor-not-allowed'
+	else
+		assign nf_email_name = 'contact[email]'
 	endif
 -%}
 
-{%- form 'customer', id: form_id, class: 'newsletter-form' -%}
-	{%- liquid
-		# `form` only exists inside this tag, so the success test has to live here.
-		# The intro sits above the success block by default, which is what the
-		# footer wants. Pass intro_on_success: false where the intro is a question
-		# the success state has already answered.
-		assign nf_show_intro = true
-		if show_states and form.posted_successfully? and intro_on_success == false
-			assign nf_show_intro = false
-		endif
-	-%}
-
-	<input type="hidden" name="contact[tags]" value="{{ nf_tags }}">
-
-	{%- if nf_show_intro -%}
-		{%- if heading != blank -%}
-			<p class="{{ nf_heading_classes }}">{{ heading }}</p>
-		{%- endif -%}
-
-		{%- if body_html != blank -%}
-			<p class="text-base text-main mb-3" style="max-width: 40ch;">{{ body_html }}</p>
-		{%- endif -%}
+{%- capture nf_intro -%}
+	{%- if heading != blank -%}
+		<p class="{{ nf_heading_classes }}">{{ heading }}</p>
 	{%- endif -%}
 
-	{%- if show_states and form.posted_successfully? -%}
+	{%- if body_html != blank -%}
+		<p class="text-base text-main mb-3" style="max-width: 40ch;">{{ body_html }}</p>
+	{%- endif -%}
+{%- endcapture -%}
+
+{%- capture nf_error_line -%}
+	{%- if nf_mode == 'klaviyo' -%}
+		<p class="{{ nf_error_classes }}" data-signup-error role="alert" hidden></p>
+	{%- endif -%}
+{%- endcapture -%}
+
+{%- capture nf_field_row -%}
+	<div class="{{ nf_wrap_classes }}"{% if nf_mode == 'klaviyo' %} data-signup-fields{% endif %}>
+		<label class="sr-only" for="{{ form_id }}-email">{{ nf_placeholder }}</label>
+		<input
+			id="{{ form_id }}-email"
+			type="email"
+			inputmode="email"
+			name="{{ nf_email_name }}"
+			placeholder="{{ nf_placeholder }}"
+			autocomplete="email"
+			required
+			class="{{ nf_input_classes }} rounded-xl px-4 py-3 text-sm text-main bg-white border border-main focus:outline-2 focus:outline-offset-2 focus:outline-highlight"
+			{{ attributes }}
+		>
+		{%- if nf_mode == 'klaviyo' -%}
+			{%- comment -%} Stacked: the error sits between the field and the button. {%- endcomment -%}
+			{%- if nf_layout == 'stacked' -%}{{ nf_error_line }}{%- endif -%}
+			{%- comment -%}
+				Honeypot. Clipped, not display:none, and never the last control in
+				the row, so a dialog's focus trap still ends on the button.
+			{%- endcomment -%}
+			<input type="text" name="aira_hp" class="sr-only" tabindex="-1" autocomplete="off" aria-hidden="true" data-signup-trap>
+		{%- endif -%}
+		{%- render 'cta-button',
+			label: nf_label,
+			element: 'button',
+			button_type: 'submit',
+			variant: nf_variant,
+			surface: nf_surface,
+			extra_classes: nf_btn_classes
+		-%}
+	</div>
+{%- endcapture -%}
+
+{%- capture nf_success_inner -%}
+	{%- if success_icon -%}
+		<span class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-teal/12 text-teal" aria-hidden="true">
+			<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+				<path d="m5 13 4 4L19 7"/>
+			</svg>
+		</span>
+	{%- endif -%}
+	{%- if success_heading != blank -%}
+		{%- if nf_mode == 'klaviyo' -%}
+			{%- comment -%}
+				Takes focus when the signup succeeds, and names the dialog from
+				then on. tabindex="-1" keeps it out of the tab order, which is
+				what makes focus:outline-none safe here.
+			{%- endcomment -%}
+			<p id="{{ form_id }}-success-heading" class="font-heading font-bold text-2xl leading-tight text-main mb-2 focus:outline-none" tabindex="-1" data-signup-success-heading>{{ success_heading }}</p>
+		{%- else -%}
+			<p class="font-heading font-bold text-2xl leading-tight text-main mb-2">{{ success_heading }}</p>
+		{%- endif -%}
+	{%- endif -%}
+	{%- if success_text != blank -%}
+		{{ success_text }}
+	{%- elsif success_html == blank -%}
+		{{ 'snippets.newsletter_form.success_default' | t }}
+	{%- endif -%}
+	{{ success_html }}
+{%- endcapture -%}
+
+{%- if nf_mode == 'klaviyo' -%}
+	<form
+		id="{{ form_id }}"
+		data-nocaptcha="true"
+		data-signup-form="{{ signup_form | default: 'footer' }}"
+		data-signup-src="{{ signup_src | default: 'footer' }}"
+		data-signup-sending="{{ nf_sending | escape }}"
+		data-signup-error-text="{{ nf_error_text | escape }}"
+		data-offer-days="{{ nf_offer_days }}"
+	>
+		{{ nf_intro }}
+		{{ nf_field_row }}
+		{%- if nf_layout != 'stacked' -%}{{ nf_error_line }}{%- endif -%}
 		{%- comment -%}
-			data-modal-autofocus: inside a dialog this is what assets/aira-modal.js
-			focuses on open. role="status" alone will not announce content that was
-			already in the DOM at load, and there is no field left to focus instead.
-		{%- endcomment -%}
-		{%- comment -%}
-			focus:outline-none is safe here and only here: tabindex="-1" keeps this
-			out of the tab order, so no keyboard user can land on it and need a
-			focus ring. Without it the programmatic focus paints a heavy box.
+			In the markup from the start, shown by signup-offer. role="status"
+			alone will not announce content that was already in the DOM, so the
+			script moves focus here (or to the heading above) when it shows it.
+			focus:outline-none is safe for the same reason as on that heading.
 		{%- endcomment -%}
 		<div
 			class="{{ nf_success_box }} focus:outline-none {{ success_classes }}"
 			data-newsletter-success
-			data-modal-autofocus
 			role="status"
 			tabindex="-1"
-			{% if offer_code != blank %}data-offer-code="{{ offer_code | strip | escape }}" data-offer-days="{{ nf_offer_days }}"{% endif %}
+			hidden
 		>
-			{%- if success_icon -%}
-				<span class="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-teal/12 text-teal" aria-hidden="true">
-					<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-						<path d="m5 13 4 4L19 7"/>
-					</svg>
-				</span>
-			{%- endif -%}
-			{%- if success_heading != blank -%}
-				<p class="font-heading font-bold text-2xl leading-tight text-main mb-2">{{ success_heading }}</p>
-			{%- endif -%}
-			{%- if success_text != blank -%}
-				{{ success_text }}
-			{%- elsif success_html == blank -%}
-				{{ 'snippets.newsletter_form.success_default' | t }}
-			{%- endif -%}
-			{{ success_html }}
+			{{ nf_success_inner }}
 		</div>
-	{%- else -%}
+	</form>
+{%- else -%}
+	{%- form 'customer', id: form_id, class: 'newsletter-form' -%}
+		{%- liquid
+			# `form` only exists inside this tag, so the success test has to live here.
+			# The intro sits above the success block by default. Pass
+			# intro_on_success: false where the intro is a question the success
+			# state has already answered.
+			assign nf_show_intro = true
+			if show_states and form.posted_successfully? and intro_on_success == false
+				assign nf_show_intro = false
+			endif
+		-%}
 
-		{%- if show_states and form.errors -%}
-			<div class="rounded-xl bg-highlight/10 p-5 text-sm text-highlight mb-3" data-newsletter-error role="alert">
-				{{ form.errors | default_errors }}
-			</div>
+		<input type="hidden" name="contact[tags]" value="{{ nf_tags }}">
+
+		{%- if nf_show_intro -%}
+			{{ nf_intro }}
 		{%- endif -%}
 
-		<div class="{{ nf_wrap_classes }}">
-			<label class="sr-only" for="{{ form_id }}-email">{{ nf_placeholder }}</label>
-			<input
-				id="{{ form_id }}-email"
-				type="email"
-				inputmode="email"
-				name="contact[email]"
-				placeholder="{{ nf_placeholder }}"
-				autocomplete="email"
-				required
-				class="{{ nf_input_classes }} rounded-xl px-4 py-3 text-sm text-main bg-white border border-main focus:outline-2 focus:outline-offset-2 focus:outline-highlight"
-				{{ attributes }}
+		{%- if show_states and form.posted_successfully? -%}
+			{%- comment -%}
+				data-modal-autofocus: inside a dialog this is what assets/aira-modal.js
+				focuses on open. role="status" alone will not announce content that was
+				already in the DOM at load, and there is no field left to focus instead.
+			{%- endcomment -%}
+			{%- comment -%}
+				focus:outline-none is safe here and only here: tabindex="-1" keeps this
+				out of the tab order, so no keyboard user can land on it and need a
+				focus ring. Without it the programmatic focus paints a heavy box.
+			{%- endcomment -%}
+			<div
+				class="{{ nf_success_box }} focus:outline-none {{ success_classes }}"
+				data-newsletter-success
+				data-modal-autofocus
+				role="status"
+				tabindex="-1"
 			>
-			{{ fields_html }}
-			{%- render 'cta-button',
-				label: nf_label,
-				element: 'button',
-				button_type: 'submit',
-				variant: nf_variant,
-				surface: nf_surface,
-				extra_classes: nf_btn_classes
-			-%}
-		</div>
-	{%- endif -%}
-{%- endform -%}
+				{{ nf_success_inner }}
+			</div>
+		{%- else -%}
+
+			{%- if show_states and form.errors -%}
+				<div class="rounded-xl bg-highlight/10 p-5 text-sm text-highlight mb-3" data-newsletter-error role="alert">
+					{{ form.errors | default_errors }}
+				</div>
+			{%- endif -%}
+
+			{{ nf_field_row }}
+		{%- endif -%}
+	{%- endform -%}
+{%- endif -%}

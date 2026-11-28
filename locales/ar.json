@@ -369,8 +369,10 @@
     },
     "offer_popup": {
       "error_email": "تحقّق من عنوان بريدك الإلكتروني.",
+      "error_network": "حدث خطأ. حاول مرة أخرى.",
       "image_alt": "مجموعة aira بكامل محتوياتها",
-      "keep_browsing": "تابع التصفّح"
+      "keep_browsing": "تابع التصفّح",
+      "sending": "جارٍ الإرسال"
     }
   },
   "snippets": {
@@ -474,6 +476,8 @@
       "play_video": "تشغيل الفيديو"
     },
     "newsletter_form": {
+      "error_network": "حدث خطأ. حاول مرة أخرى.",
+      "sending": "جارٍ الإرسال",
       "success_default": "تفقّد بريدك. الكود في طريقه إليك."
     }
   },

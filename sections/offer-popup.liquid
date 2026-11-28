@@ -18,19 +18,20 @@
 	  3  the email and the button
 	  4  success: the code, a copy button and "Add to cart, 10% applied"
 
-	Submission is a native full-page POST, never fetch: newsletter-form wraps
-	{% form 'customer' %}, which is what creates the subscriber Klaviyo syncs,
-	and Shopify injects an invisible captcha into it (it may detour through
-	/challenge). The redirect comes back as ?customer_posted=true#offer-popup
-	on the page the visitor signed up on, and this section reopens straight at
-	screen 4, which is the form's server-rendered success state. That is also
-	why the discount code only ever appears in the HTML after a successful
-	post (brief §7).
+	The email goes straight to Klaviyo, with no page load (Tom, 12 Oct 2026):
+	newsletter-form renders a plain form in klaviyo mode and
+	snippets/signup-offer.liquid takes its submit, sends it, swaps the field
+	for screen 4 (in the markup from the start, hidden) and fires
+	aira:signup:success on the form. Nothing is posted to Shopify, so its
+	captcha and the /challenge detour are out of the path. A signup that fails
+	stays on screen 3 with an error line; there is no fallback to the Shopify
+	form.
 
 	Applying the code (GET /discount/<code>, the 30-day suppression and the
-	remembered code the cart drawer reads) is snippets/signup-offer.liquid,
-	driven by data-offer-code on the success block, so the footer signup gets
-	the identical step. This script owns timing, screens, tags and analytics.
+	remembered code the cart drawer reads) is signup-offer too, so the footer
+	signup gets the identical step. The code is never in this section's HTML:
+	signup-offer writes it into [data-signup-code] on success. This script
+	owns timing, screens, the screen 2 answers and analytics.
 
 	Screen 4's button adds the kit through a cart/add form so the drawer's
 	document-level handler runs: on the kit page that is the buy box form, on
@@ -48,7 +49,6 @@
 	  localStorage.aira_popup_code         the code earned (drawer Checkout link)
 	  sessionStorage.aira_popup_shown      shown this tab session
 	  sessionStorage.aira_popup_closed_at  the exit overlay waits 60 s after this
-	  sessionStorage.aira_popup_answers    the screen 2 ticks, read back on return
 	  sessionStorage.aira_exit_shown       written by the exit overlay; blocks us
 	  sessionStorage.aira_utm              landing-page utm_content / utm_campaign
 
@@ -93,15 +93,16 @@
 			endif
 		endfor
 
-		assign offer_code = settings.offer_discount_code | strip
 		assign checkout_url = routes.root_url | append: '/checkout' | replace: '//', '/'
-		assign code_param = offer_code | url_encode
-		assign checkout_discount_url = checkout_url | append: '?discount=' | append: code_param
-		assign popup_tags = 'popup-v2, src:' | append: popup_page | append: ', ad:none, camp:none'
+		assign signup_src = 'popup-' | append: popup_page
+		assign sending_label = 'sections.offer_popup.sending' | t
+		assign error_network = 'sections.offer_popup.error_network' | t
 		assign image_alt = 'sections.offer_popup.image_alt' | t
 		# The setting carries a literal "{{ code }}" placeholder. Replaced here, inside
 		# a tag, because an output tag would end at the placeholder's own braces.
-		assign code_html = '<code class="font-body font-bold tracking-wider text-main" data-popup-code>' | append: offer_code | append: '</code>'
+		# The element ships empty: snippets/signup-offer.liquid writes the code
+		# into it once a signup succeeds, so the code is never in the page source.
+		assign code_html = '<code class="font-body font-bold tracking-wider text-main" data-signup-code></code>'
 		assign success_body_html = section.settings.success_body | replace: '{{ code }}', code_html
 		# Two-line heading (Tom's mock): "Done!" over the offer line.
 		assign success_heading_html = section.settings.success_heading
@@ -164,10 +165,12 @@
 		Screen 2. Checkbox chips: multi-select, keyboard-operable (Tab, Space),
 		nothing checked on load. Equal-width grid per row (Tom's mock,
 		2026-10-11): white with a navy border, filled navy when picked, 44px
-		tall. The inputs carry no name: they sit outside the customer form and
-		the script writes the ticks into contact[tags] at submit time. A div
-		with role=group rather than fieldset/legend, so the label and its
-		"Pick any" hint can share one line.
+		tall. The inputs carry no name: they sit outside the signup form and
+		the script writes the ticks onto it as data-signup-for and
+		data-signup-who, which signup-offer sends as the Klaviyo profile's
+		aira_for and aira_who. A div with role=group rather than
+		fieldset/legend, so the label and its "Pick any" hint can share one
+		line.
 	{%- endcomment -%}
 	{%- capture popup_chip_rows -%}
 		{%- assign row_keys = 'for,who' | split: ',' -%}
@@ -249,13 +252,10 @@
 		{%- endif -%}
 	{%- endcapture -%}
 
-	{%- capture popup_fields -%}
-		<p class="text-sm font-semibold text-highlight" data-popup-error role="alert" hidden></p>
-	{%- endcapture -%}
-
 	{%- comment -%}
-		Screen 4. Only output inside the form's posted_successfully? branch, so
-		the code is never in the page before a post succeeds.
+		Screen 4. The form's success block: in the markup from the start,
+		hidden, and shown by signup-offer when the signup succeeds. The checkout
+		link ships without the code; the script adds ?discount= on success.
 	{%- endcomment -%}
 	{%- capture popup_success -%}
 		<p class="text-base leading-relaxed text-copy text-balance">{{ success_body_html }}</p>
@@ -263,11 +263,11 @@
 			{%- if popup_page == 'product' and kit_in_cart -%}
 				{%- render 'cta-button',
 					label: section.settings.cta_checkout_label,
-					url: checkout_discount_url,
+					url: checkout_url,
 					variant: 'shop',
 					size: 'lg',
 					full_width: true,
-					attributes: 'data-popup-action="checkout"'
+					attributes: 'data-popup-action="checkout" data-popup-checkout'
 				-%}
 			{%- else -%}
 				{%- render 'cta-button',
@@ -309,18 +309,19 @@
 			<div class="mt-5">
 				{%- render 'newsletter-form',
 					form_id: 'offer-popup',
-					tags: popup_tags,
+					mode: 'klaviyo',
+					signup_form: 'popup',
+					signup_src: signup_src,
 					placeholder: section.settings.placeholder,
 					button_label: section.settings.submit_label,
 					button_variant: 'shop',
 					layout: 'stacked',
-					fields_html: popup_fields,
-					show_states: true,
+					sending_label: sending_label,
+					error_text: error_network,
 					success_plain: true,
 					success_classes: 'text-center',
 					success_heading: success_heading_html,
 					success_html: popup_success,
-					offer_code: offer_code,
 					offer_days: section.settings.popup_signup_days
 				-%}
 			</div>
@@ -356,7 +357,7 @@
 		{%- comment -%}
 			The homepage has no buy box, so screen 4 submits this instead. It
 			sits outside the dialog because the success block lives inside the
-			customer form and forms cannot nest. No button: the script calls
+			signup form and forms cannot nest. No button: the script calls
 			requestSubmit(), which fires the submit event the drawer intercepts.
 		{%- endcomment -%}
 		<form action="{{ routes.cart_add_url }}" method="post" hidden data-popup-kit-form{% if gift_variant %} data-gift-variant-id="{{ gift_variant.id }}"{% endif %}>
@@ -379,7 +380,6 @@
 	var UNTIL_KEY = 'aira_popup_until';
 	var SHOWN_KEY = 'aira_popup_shown';
 	var CLOSED_KEY = 'aira_popup_closed_at';
-	var ANSWERS_KEY = 'aira_popup_answers';
 	var EXIT_KEY = 'aira_exit_shown';
 	var CLOSE_BUTTON_DELAY = 4000; /* screen 1 shows its X after this; "No thanks" and Esc are always there */
 	var RETRY_MS = 2000;           /* another overlay was open at fire time: try again */
@@ -400,6 +400,7 @@
 	var continueBtn = card.querySelector('[data-popup-action="continue"]');
 	var screen = 1;
 	var submitted = false;
+	var signedUp = false;          /* any signup form on this page has succeeded, the footer's included */
 	var closeReason = null;
 	var tracked = {};
 	var answers = { for: [], who: [] };
@@ -441,7 +442,7 @@
 		write(local(), UNTIL_KEY, String(Date.now() + (parseInt(days, 10) || 7) * 864e5));
 	}
 	function blocked() {
-		return suppressed() || read(session(), SHOWN_KEY) === '1' || !!read(session(), EXIT_KEY);
+		return signedUp || suppressed() || read(session(), SHOWN_KEY) === '1' || !!read(session(), EXIT_KEY);
 	}
 
 	function showScreen(n) {
@@ -489,6 +490,18 @@
 			continueBtn.disabled = !rowsComplete();
 		});
 	}
+	/* The ticks travel on the form: snippets/signup-offer.liquid reads
+	   data-signup-for and data-signup-who at submit and sends them as the
+	   profile's aira_for and aira_who. A row that is switched off gets no
+	   attribute, so no key is sent for it. */
+	function carryAnswers() {
+		if (!form || !screens[2]) return;
+		['for', 'who'].forEach(function (key) {
+			if (screens[2].querySelector('[data-popup-row="' + key + '"]')) {
+				form.setAttribute('data-signup-' + key, answers[key].join(','));
+			}
+		});
+	}
 
 	/* ── Screen 4 ── */
 	function addKit() {
@@ -526,7 +539,7 @@
 		} else if (action === 'continue') {
 			if (!rowsComplete()) return;
 			answers = readAnswers();
-			write(session(), ANSWERS_KEY, JSON.stringify(answers));
+			carryAnswers();
 			goEmail();
 		} else if (action === 'no') {
 			closeReason = 'no';
@@ -563,7 +576,9 @@
 	function wireForm() {
 		if (!form) return;
 		var email = form.querySelector('input[type="email"]');
-		var errorEl = form.querySelector('[data-popup-error]');
+		/* One line for both: this script's "check your email" and
+		   signup-offer's "something went wrong". */
+		var errorEl = form.querySelector('[data-signup-error]');
 		if (email) {
 			/* The browser's own bubble is replaced by the inline line under the
 			   field; preventDefault on `invalid` is what suppresses the bubble. */
@@ -581,18 +596,39 @@
 				email.removeAttribute('aria-invalid');
 			});
 		}
-		form.addEventListener('submit', function () {
-			/* One tag per screen 2 tick goes into contact[tags] here; ad:/camp:
-			   are filled by snippets/signup-offer.liquid on the same event.
-			   Klaviyo reads the tags as the profile's Shopify Tags. */
-			var tags = form.querySelector('input[name="contact[tags]"]');
-			if (!tags) return;
-			var base = tags.value.replace(/,\s*(for|who):[^,]*/g, '');
-			var extra = [];
-			['for', 'who'].forEach(function (key) {
-				answers[key].forEach(function (value) { extra.push(key + ':' + value); });
+		/* signup-offer has sent the email, swapped the field for screen 4,
+		   written the code in, applied and remembered it and moved focus to
+		   the heading. What is left is this dialog's own: the email screen's
+		   intro and image go (screen 4 stands alone), the dialog takes the
+		   new heading's name, the checkout link gets the code, and the
+		   analytics fire. */
+		form.addEventListener('aira:signup:success', function (e) {
+			var detail = e.detail || {};
+			submitted = true;
+			var intro = card.querySelector('[data-popup-intro]');
+			var image = card.querySelector('[data-popup-image-slot]');
+			if (intro) { intro.hidden = true; }
+			if (image) { image.hidden = true; }
+			if (card.querySelector('#' + FORM_ID + '-success-heading')) {
+				modal.setAttribute('aria-labelledby', FORM_ID + '-success-heading');
+			}
+			var checkout = card.querySelector('[data-popup-checkout]');
+			if (checkout && detail.code) {
+				var href = checkout.getAttribute('href');
+				checkout.setAttribute('href', href + (href.indexOf('?') > -1 ? '&' : '?') + 'discount=' + encodeURIComponent(detail.code));
+			}
+			/* A filled honeypot gets the screen and nothing else. */
+			if (detail.trapped) return;
+			trackScreen(4);
+			var u = utm();
+			publish('aira_popup_submit', {
+				for: answers.for || [],
+				who: answers.who || [],
+				page: page,
+				utm_content: u.ad,
+				utm_campaign: u.camp
 			});
-			tags.value = extra.length ? base + ', ' + extra.join(', ') : base;
+			clarity('submitted');
 		});
 	}
 
@@ -708,64 +744,11 @@
 		card.addEventListener('click', onAction);
 		wireChips();
 		wireForm();
+		/* Do not pitch someone who has just signed up in the footer while a
+		   timer was running: the event bubbles from either form. */
+		document.addEventListener('aira:signup:success', function () { signedUp = true; });
 
 		var params = new URLSearchParams(window.location.search);
-		var ownsPost = window.location.hash === '#' + FORM_ID;
-		var successBlock = card.querySelector('[data-newsletter-success]');
-		var errorBlock = card.querySelector('[data-newsletter-error]');
-
-		/* Another customer form's error re-render paints the page-global error
-		   into this hidden card too. Stated as "not my anchor" so a further form
-		   on the page cannot reintroduce the bug. */
-		if (!ownsPost && errorBlock) {
-			errorBlock.remove();
-			errorBlock = null;
-		}
-
-		if (ownsPost) {
-			/* Back from our own post, on the page the visitor signed up on:
-			   straight to the result, no delay. Screens 1 to 3 are not tracked
-			   again; only screen 4 fires. */
-			var intro = card.querySelector('[data-popup-intro]');
-			if (successBlock) {
-				submitted = true;
-				if (intro) { intro.hidden = true; }
-				write(session(), SHOWN_KEY, '1');
-				try { answers = JSON.parse(read(session(), ANSWERS_KEY)) || answers; } catch (e) {}
-				var u = utm();
-				publish('aira_popup_submit', {
-					for: answers.for || [],
-					who: answers.who || [],
-					page: page,
-					utm_content: u.ad,
-					utm_campaign: u.camp
-				});
-				clarity('submitted');
-				tracked[3] = true;
-				showScreen(3);
-				trackScreen(4);
-				window.airaModal.open(MODAL_ID);
-			} else if (errorBlock) {
-				try { answers = JSON.parse(read(session(), ANSWERS_KEY)) || answers; } catch (e) {}
-				showScreen(3);
-				loadImage();
-				window.airaModal.open(MODAL_ID);
-			}
-			/* The browser's deferred scroll-to-fragment can land after open()
-			   and drop focus back on the page behind the dialog. */
-			window.addEventListener('load', function () {
-				if (window.airaModal.isOpen(MODAL_ID) && !card.contains(document.activeElement)) {
-					var target = card.querySelector('[data-newsletter-success]') || card.querySelector('input[type="email"]');
-					if (target) { target.focus(); }
-				}
-			});
-			return;
-		}
-
-		/* The footer posted on this page load: its success block is in this
-		   hidden card too (form state is page-global). Do not pitch someone
-		   who has just signed up; signup-offer has already applied their code. */
-		if (successBlock) return;
 
 		if (params.get('popup') === 'off') return;
 		if (params.get('popup') === 'now') { show('manual'); return; }
@@ -905,7 +888,7 @@
 		},
 		{
 			"type": "paragraph",
-			"content": "Two rows of chips, pick any number in each, both required before Continue. A row switched off disappears and adds no tags; both off skips the screen. Each tick becomes a customer tag (for:snoring, for:sleep, for:training, for:blocked-nose, who:me, who:partner, who:other)."
+			"content": "Two rows of chips, pick any number in each, both required before Continue. A row switched off disappears and sends nothing; both off skips the screen. The ticks are saved on the Klaviyo profile as aira_for (snoring, sleep, training, blocked-nose) and aira_who (me, partner, other)."
 		},
 		{
 			"type": "checkbox",

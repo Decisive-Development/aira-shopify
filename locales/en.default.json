@@ -296,8 +296,10 @@
     },
     "offer_popup": {
       "error_email": "Check your email address.",
+      "error_network": "Something went wrong. Try again.",
       "image_alt": "The aira kit, laid out",
-      "keep_browsing": "Keep browsing"
+      "keep_browsing": "Keep browsing",
+      "sending": "Sending"
     },
     "our_story_hero": {
       "placeholder_caption": "lifestyle · dim-lit",
@@ -413,6 +415,8 @@
       "tagged_html": "&ndash; tagged \"{{ tags }}\""
     },
     "newsletter_form": {
+      "error_network": "Something went wrong. Try again.",
+      "sending": "Sending",
       "success_default": "Check your inbox. Your code is on its way."
     },
     "product_card": {

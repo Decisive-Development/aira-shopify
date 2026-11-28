@@ -303,6 +303,28 @@
         "id": "offer_discount_code",
         "label": "Discount code",
         "default": "AIRA10"
+      },
+      {
+        "type": "header",
+        "content": "Klaviyo"
+      },
+      {
+        "type": "paragraph",
+        "content": "The Offer popup and the footer form send each signup straight to Klaviyo. Change these only if the Klaviyo account or the list changes. With either one blank, signups fail and show the error line."
+      },
+      {
+        "type": "text",
+        "id": "klaviyo_company_id",
+        "label": "Klaviyo site ID",
+        "info": "The public six-character ID, in Klaviyo under Settings, Account, API keys.",
+        "default": "V2C7zD"
+      },
+      {
+        "type": "text",
+        "id": "klaviyo_list_id",
+        "label": "Klaviyo list ID",
+        "info": "The list a signup joins. The welcome email goes out when someone is added to it.",
+        "default": "Rd55Bd"
       }
     ]
   },

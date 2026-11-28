@@ -1,5 +1,6 @@
 {%- comment -%}
-	Signup offer helper — the one place the signup discount code is applied.
+	Signup offer helper — the one place a signup is sent and its discount code
+	applied.
 
 	Rendered inline on every page from layout/theme.liquid (zero extra
 	requests), ahead of the footer, the cart drawer and the offer popup, whose
@@ -8,6 +9,11 @@
 	  utm()                  { ad, camp } from the landing URL's utm_content and
 	                         utm_campaign, kept in sessionStorage so they survive
 	                         the walk from a landing page to the kit page
+	  subscribe(email, { src, forList, whoList })
+	                         Promise<boolean>. Sends the email straight to
+	                         Klaviyo's browser subscribe endpoint (list and site
+	                         ID from Theme settings, Signup offer). True only on
+	                         HTTP 202. Owns the 10 s timeout; never retries.
 	  apply(code)            GET /discount/<code>: Shopify sets the discount for
 	                         this browser's checkout. Fire and forget, errors
 	                         swallowed, no redirect followed (the response would
@@ -17,100 +23,48 @@
 	                         (the popup stays away until then)
 	  storedCode()           the remembered code, or ''
 
-	And on its own:
-	  - on submit of any newsletter-form, fills ad:<utm_content> and
-	    camp:<utm_campaign> in contact[tags] (the Liquid ships ad:none, camp:none)
-	  - on the redirect back from a signup (?customer_posted=true#<form_id>),
-	    reads data-offer-code from that form's success block, applies the code
-	    and remembers it. The footer, the offer popup and any later signup get
-	    the identical step by passing offer_code to snippets/newsletter-form.
-	  - recovers the return from Shopify's captcha detour. A direct post comes
-	    back as ?customer_posted=true#<form_id>, which is what every section
-	    script and Shopify's own posted_successfully? key on. When Shopify
-	    routes the post through /challenge (URL
-	    /challenge?form_key=…&form_type=customer&return_path=/products/aira-kit#<form_id>),
-	    solving the captcha sends the visitor to the bare return_path: no
-	    parameter, no hash, so the server renders no success state at all.
-	    Three marks fix that:
-	      1. the submit handler leaves sessionStorage.aira_signup_pending =
-	         { form, t } before the browser leaves;
-	      2. on the /challenge page this script refreshes that marker from the
-	         hash and records the captcha form's submit in
-	         sessionStorage.aira_signup_challenge;
-	      3. on the next page load with no customer_posted and a challenge
-	         submit under two minutes old, it reloads the page once with
-	         ?customer_posted=true#<form_id>, which Shopify renders as the
-	         success state, and the normal return path runs unchanged.
-	    A return that has the parameter but no hash gets the hash back with
-	    history.replaceState. Reproduced on an iPhone behind a VPN, 12 Oct 2026.
+	And on its own, for every form snippets/newsletter-form renders in klaviyo
+	mode ([data-signup-form], the footer and the offer popup):
+	  - takes the submit. Nothing is posted to Shopify, so its captcha and the
+	    /challenge detour are out of the path (Tom, 12 Oct 2026: signups go
+	    straight to Klaviyo). One request in flight per form.
+	  - honeypot filled: the success state, no request.
+	  - 202: hides the field row, shows the form's success block, writes the
+	    code into [data-signup-code], applies and remembers it, moves focus to
+	    the success heading and fires aira:signup:success on the form
+	    (detail: form, src, code, trapped). The section scripts add their own
+	    analytics on that event.
+	  - anything else: the form's error line, the button back, and
+	    aira_signup_error { form, status } to the custom pixels. status is the
+	    HTTP status, or 'timeout' (no answer in 10 s), 'offline', 'blocked' (the
+	    browser is online but the request never got an answer: a content
+	    blocker or a filtered network) or 'config' (a blank setting). There is
+	    no fallback to the Shopify form.
+
+	The code reaches the browser base64-encoded on this script tag, so it never
+	sits in the page source as plain text. Anyone who decodes it has it; it is
+	in every welcome email anyway.
 {%- endcomment -%}
-<script>
+<script data-offer-b64="{{ settings.offer_discount_code | strip | base64_encode }}">
 (function () {
 	/* Locale-aware root ("/" in English, "/ar/" under /ar), as every fetch in the theme. */
 	var ROOT = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
 	var UTM_KEY = 'aira_utm';
 	var CODE_KEY = 'aira_popup_code';
 	var UNTIL_KEY = 'aira_popup_until';
-	var PENDING_KEY = 'aira_signup_pending';
-	var PENDING_MAX_AGE = 15 * 60 * 1000;
-	var CHALLENGE_KEY = 'aira_signup_challenge';
-	var CHALLENGE_MAX_AGE = 2 * 60 * 1000;
 
-	function readPending() {
-		try {
-			var held = JSON.parse(sessionStorage.getItem(PENDING_KEY));
-			if (held && held.form && Date.now() - held.t < PENDING_MAX_AGE) return held;
-		} catch (e) {}
-		return null;
-	}
-	function writePending(form) {
-		try { sessionStorage.setItem(PENDING_KEY, JSON.stringify({ form: form, t: Date.now() })); } catch (e) {}
-	}
-	function clearPending() {
-		try { sessionStorage.removeItem(PENDING_KEY); sessionStorage.removeItem(CHALLENGE_KEY); } catch (e) {}
-	}
-	function challengeSolvedAt() {
-		try { return parseInt(sessionStorage.getItem(CHALLENGE_KEY), 10) || 0; } catch (e) { return 0; }
-	}
+	var KLAVIYO_URL = 'https://a.klaviyo.com/client/subscriptions/?company_id=';
+	var KLAVIYO_REVISION = '2026-07-15';
+	var KLAVIYO_TIMEOUT = 10000;
+	var COMPANY_ID = {{ settings.klaviyo_company_id | strip | json }};
+	var LIST_ID = {{ settings.klaviyo_list_id | strip | json }};
+	/* The page language, "en" or "ar": Klaviyo's Arabic segments read it. */
+	var LOCALE = {{ request.locale.iso_code | json }};
+	var CODE_B64 = (document.currentScript && document.currentScript.getAttribute('data-offer-b64')) || '';
 
 	var params = new URLSearchParams(window.location.search);
-	var posted = params.get('customer_posted') === 'true';
-	var onChallenge = /\/challenge\/?$/.test(window.location.pathname);
 
-	if (onChallenge) {
-		/* The detour kept the form's anchor on its own URL: keep the marker
-		   fresh from it, and note when the captcha form goes. Any form here
-		   that is not one of ours is Shopify's challenge form. */
-		if (window.location.hash.length > 1) { writePending(window.location.hash.slice(1)); }
-		document.addEventListener('submit', function (e) {
-			var f = e.target;
-			if (!f || (f.classList && f.classList.contains('newsletter-form'))) return;
-			try { sessionStorage.setItem(CHALLENGE_KEY, String(Date.now())); } catch (e2) {}
-		});
-	} else if (posted && !window.location.hash) {
-		/* The parameter came back without the anchor: put it back before any
-		   section script reads location.hash. replaceState fires no hashchange
-		   and does not scroll. */
-		var pending = readPending();
-		if (pending && window.history && window.history.replaceState) {
-			window.history.replaceState(null, '', window.location.pathname + window.location.search + '#' + pending.form);
-		}
-	} else if (!posted) {
-		/* Back from the captcha with nothing on the URL: one reload with the
-		   parameter and the anchor, which Shopify renders as the success state.
-		   Only within two minutes of the captcha form going, so a visitor who
-		   abandoned the challenge and browsed on is left alone. */
-		var detour = readPending();
-		var solved = challengeSolvedAt();
-		if (detour && solved && Date.now() - solved < CHALLENGE_MAX_AGE) {
-			try { sessionStorage.removeItem(CHALLENGE_KEY); } catch (e3) {}
-			var sep = window.location.search ? '&' : '?';
-			window.location.replace(window.location.pathname + window.location.search + sep + 'customer_posted=true#' + detour.form);
-			return;
-		}
-	}
-
-	/* A tag value: no commas (the tag separator), no whitespace, bounded. */
+	/* A profile property value: no commas, no whitespace, bounded. */
 	function clean(value) {
 		return String(value || '').replace(/[,\s]+/g, '-').slice(0, 60) || 'none';
 	}
@@ -127,6 +81,10 @@
 			if (held && held.ad && held.camp) return held;
 		} catch (e) {}
 		return { ad: 'none', camp: 'none' };
+	}
+
+	function offerCode() {
+		try { return window.atob(CODE_B64); } catch (e) { return ''; }
 	}
 
 	function apply(code) {
@@ -148,34 +106,165 @@
 		try { return localStorage.getItem(CODE_KEY) || ''; } catch (e) { return ''; }
 	}
 
+	/* Custom pixels only; no gtag, no fbq (see the WhatsApp click in sections/footer.liquid). */
+	function publish(name, data) {
+		if (window.Shopify && Shopify.designMode) return;
+		if (window.Shopify && Shopify.analytics && Shopify.analytics.publish) {
+			Shopify.analytics.publish(name, data);
+		}
+	}
+
+	/* Resolves { ok, status } and never rejects. */
+	function send(email, opts) {
+		opts = opts || {};
+		if (!COMPANY_ID || !LIST_ID || typeof window.fetch !== 'function') {
+			return Promise.resolve({ ok: false, status: 'config' });
+		}
+		var src = opts.src || 'footer';
+		var u = utm();
+		var properties = { aira_signup_src: src };
+		/* A row switched off in the popup sends no key for that row. */
+		if (opts.forList) { properties.aira_for = opts.forList; }
+		if (opts.whoList) { properties.aira_who = opts.whoList; }
+		properties.aira_signup_ad = u.ad;
+		properties.aira_signup_camp = u.camp;
+		properties.aira_signup_offer = offerCode();
+
+		var body = {
+			data: {
+				type: 'subscription',
+				attributes: {
+					custom_source: src.indexOf('popup') === 0 ? 'aira popup' : 'aira footer',
+					profile: { data: { type: 'profile', attributes: {
+						email: email,
+						locale: LOCALE,
+						properties: properties
+					} } }
+				},
+				relationships: { list: { data: { type: 'list', id: LIST_ID } } }
+			}
+		};
+
+		var abort = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+		var timedOut = false;
+		var timer = null;
+
+		var request = window.fetch(KLAVIYO_URL + encodeURIComponent(COMPANY_ID), {
+			method: 'POST',
+			/* Klaviyo answers any origin, which rules out sending cookies. */
+			credentials: 'omit',
+			headers: { 'Content-Type': 'application/json', revision: KLAVIYO_REVISION },
+			body: JSON.stringify(body),
+			signal: abort ? abort.signal : undefined
+		}).then(function (response) {
+			return { ok: response.status === 202, status: response.status };
+		}, function () {
+			if (timedOut) return { ok: false, status: 'timeout' };
+			return { ok: false, status: window.navigator.onLine === false ? 'offline' : 'blocked' };
+		});
+
+		var limit = new Promise(function (resolve) {
+			timer = window.setTimeout(function () {
+				timedOut = true;
+				if (abort) { abort.abort(); }
+				resolve({ ok: false, status: 'timeout' });
+			}, KLAVIYO_TIMEOUT);
+		});
+
+		return Promise.race([request, limit]).then(function (result) {
+			window.clearTimeout(timer);
+			return result;
+		});
+	}
+
+	function subscribe(email, opts) {
+		return send(email, opts).then(function (result) { return result.ok; });
+	}
+
+	/* The popup writes its screen 2 ticks onto the form as data-signup-for and
+	   data-signup-who. No attribute: that row is switched off, send no key. */
+	function answerList(form, name) {
+		if (!form.hasAttribute(name)) return null;
+		var value = form.getAttribute(name);
+		return value ? value.split(',') : [];
+	}
+
 	document.addEventListener('submit', function (e) {
 		var form = e.target;
-		if (!form || !form.classList || !form.classList.contains('newsletter-form')) return;
-		/* Which form is on its way, for the return when the captcha detour
-		   drops the anchor. Written before the browser leaves. */
-		if (form.id) { writePending(form.id); }
-		var tags = form.querySelector('input[name="contact[tags]"]');
-		if (!tags) return;
-		var u = utm();
-		tags.value = tags.value.replace(/\bad:[^,]*/, 'ad:' + u.ad).replace(/\bcamp:[^,]*/, 'camp:' + u.camp);
+		if (!form || !form.getAttribute || !form.getAttribute('data-signup-form')) return;
+		/* Always: the form has no action, so a native submit would only reload
+		   the page with the email in the address. */
+		e.preventDefault();
+		if (form.getAttribute('data-signup-busy')) return;
+
+		var which = form.getAttribute('data-signup-form');
+		var src = form.getAttribute('data-signup-src') || which;
+		var field = form.querySelector('input[type="email"]');
+		var email = field ? field.value.replace(/^\s+|\s+$/g, '') : '';
+		if (!email) return;
+
+		var button = form.querySelector('button[type="submit"]');
+		var errorEl = form.querySelector('[data-signup-error]');
+		var trap = form.querySelector('[data-signup-trap]');
+
+		function succeed(trapped) {
+			var code = offerCode();
+			var fields = form.querySelector('[data-signup-fields]');
+			var success = form.querySelector('[data-newsletter-success]');
+			if (fields) { fields.hidden = true; }
+			if (errorEl) { errorEl.hidden = true; }
+			Array.prototype.forEach.call(form.querySelectorAll('[data-signup-code]'), function (el) {
+				el.textContent = code;
+			});
+			if (success) { success.hidden = false; }
+			if (code) {
+				apply(code);
+				remember(code, form.getAttribute('data-offer-days'));
+			}
+			/* The field that had focus is gone: hand it to the result, which
+			   is also what gets it announced. */
+			var target = form.querySelector('[data-signup-success-heading]') || success;
+			if (target && target.focus) { target.focus(); }
+			form.dispatchEvent(new CustomEvent('aira:signup:success', {
+				bubbles: true,
+				detail: { form: which, src: src, code: code, trapped: trapped }
+			}));
+		}
+
+		function fail(status) {
+			if (errorEl) {
+				errorEl.textContent = form.getAttribute('data-signup-error-text') || '';
+				errorEl.hidden = false;
+			}
+			publish('aira_signup_error', { form: which, status: String(status) });
+		}
+
+		/* A filled honeypot is a bot: show it what it expects, send nothing. */
+		if (trap && trap.value) { succeed(true); return; }
+
+		form.setAttribute('data-signup-busy', 'true');
+		if (errorEl) { errorEl.hidden = true; }
+		var label = button ? button.innerHTML : '';
+		var sending = form.getAttribute('data-signup-sending');
+		if (button) {
+			button.disabled = true;
+			if (sending) { button.textContent = sending; }
+		}
+
+		send(email, {
+			src: src,
+			forList: answerList(form, 'data-signup-for'),
+			whoList: answerList(form, 'data-signup-who')
+		}).then(function (result) {
+			form.removeAttribute('data-signup-busy');
+			if (button) {
+				button.disabled = false;
+				button.innerHTML = label;
+			}
+			if (result.ok) { succeed(false); } else { fail(result.status); }
+		});
 	});
 
-	function onReturn() {
-		if (params.get('customer_posted') !== 'true') return;
-		/* A return, direct or restored, spends the marker either way. */
-		clearPending();
-		var id = window.location.hash.slice(1);
-		var form = id ? document.getElementById(id) : null;
-		if (!form) return;
-		var success = form.querySelector('[data-newsletter-success][data-offer-code]');
-		if (!success) return;
-		var code = success.getAttribute('data-offer-code');
-		apply(code);
-		remember(code, success.getAttribute('data-offer-days'));
-	}
-	if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', onReturn); }
-	else { onReturn(); }
-
-	window.airaOffer = { utm: utm, apply: apply, remember: remember, storedCode: storedCode };
+	window.airaOffer = { utm: utm, subscribe: subscribe, apply: apply, remember: remember, storedCode: storedCode };
 })();
 </script>
