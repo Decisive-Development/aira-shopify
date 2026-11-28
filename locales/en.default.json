@@ -498,6 +498,9 @@
         },
         "title": "Check your delivery address",
         "sold_out_label": "Can't deliver here"
+      },
+      "payment_gateway": {
+        "credit_card_label": "Debit or credit card"
       }
     }
   }
