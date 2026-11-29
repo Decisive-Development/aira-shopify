@@ -14,6 +14,8 @@
 	                         Klaviyo's browser subscribe endpoint (list and site
 	                         ID from Theme settings, Signup offer). True only on
 	                         HTTP 202. Owns the 10 s timeout; never retries.
+	                         Every signup carries the visitor's market country
+	                         (see below).
 	  apply(code)            GET /discount/<code>: Shopify sets the discount for
 	                         this browser's checkout. Fire and forget, errors
 	                         swallowed, no redirect followed (the response would
@@ -44,8 +46,20 @@
 	The code reaches the browser base64-encoded on this script tag, so it never
 	sits in the page source as plain text. Anyone who decodes it has it; it is
 	in every welcome email anyway.
+
+	The country is Shopify's, not the browser's: data-aira-country on this
+	script tag is the market the visitor was geolocated to or picked (AE or SA
+	for real customers). Klaviyo does not fill a country from the browser
+	subscribe call (Tom, 29 Nov 2026), so each signup sends it twice: as
+	location.country, the English name Klaviyo itself uses (the ISO code for
+	any country outside the two markets), and as the custom property
+	aira_signup_country, the ISO code, which the ads report and the segments
+	read and nothing in Klaviyo overwrites. The ISO code and not
+	localization.country.name, which renders in Arabic under /ar. A blank
+	attribute sends no location and aira_signup_country "unknown"; it never
+	holds a signup back.
 {%- endcomment -%}
-<script data-offer-b64="{{ settings.offer_discount_code | strip | base64_encode }}">
+<script data-offer-b64="{{ settings.offer_discount_code | strip | base64_encode }}" data-aira-country="{{ localization.country.iso_code | strip | upcase }}">
 (function () {
 	/* Locale-aware root ("/" in English, "/ar/" under /ar), as every fetch in the theme. */
 	var ROOT = (window.Shopify && window.Shopify.routes && window.Shopify.routes.root) || '/';
@@ -61,6 +75,10 @@
 	/* The page language, "en" or "ar": Klaviyo's Arabic segments read it. */
 	var LOCALE = {{ request.locale.iso_code | json }};
 	var CODE_B64 = (document.currentScript && document.currentScript.getAttribute('data-offer-b64')) || '';
+	/* The market's ISO code, "AE" or "SA"; '' if Shopify gave none. */
+	var COUNTRY = (document.currentScript && document.currentScript.getAttribute('data-aira-country')) || '';
+	/* Klaviyo's own names for the two markets. Any other code is sent as it is. */
+	var COUNTRY_NAMES = { AE: 'United Arab Emirates', SA: 'Saudi Arabia' };
 
 	var params = new URLSearchParams(window.location.search);
 
@@ -129,17 +147,22 @@
 		properties.aira_signup_ad = u.ad;
 		properties.aira_signup_camp = u.camp;
 		properties.aira_signup_offer = offerCode();
+		properties.aira_signup_country = COUNTRY || 'unknown';
+
+		var profile = { email: email, locale: LOCALE, properties: properties };
+		/* No country: no location key at all, and the signup still goes. */
+		if (COUNTRY) {
+			profile.location = {
+				country: COUNTRY_NAMES.hasOwnProperty(COUNTRY) ? COUNTRY_NAMES[COUNTRY] : COUNTRY
+			};
+		}
 
 		var body = {
 			data: {
 				type: 'subscription',
 				attributes: {
 					custom_source: src.indexOf('popup') === 0 ? 'aira popup' : 'aira footer',
-					profile: { data: { type: 'profile', attributes: {
-						email: email,
-						locale: LOCALE,
-						properties: properties
-					} } }
+					profile: { data: { type: 'profile', attributes: profile } }
 				},
 				relationships: { list: { data: { type: 'list', id: LIST_ID } } }
 			}
