@@ -103,7 +103,7 @@
       "picker_group_label": "Choose your kit",
       "pill_best_value": "Best value",
       "pill_three_kits": "Buy 2, get 1 free",
-      "sale_offer_block": "White Friday limited-time offers",
+      "sale_offer_block": "Cyber Monday limited-time offers",
       "sticky_four_kits": "4 kits",
       "sticky_three_kits": "3 kits",
       "three_kits_line": "+ 3 free refill pouches, worth {{ amount }}",
@@ -273,9 +273,9 @@
       "youtube": "YouTube"
     },
     "header": {
-      "sale_bar_offer_main": "Buy 2, get 1 free",
+      "sale_bar_offer_main": "20% off the kit",
       "sale_bar_offer_tail": "+ free gift",
-      "sale_bar_title": "White Friday"
+      "sale_bar_title": "Cyber Monday"
     },
     "hero": {
       "placeholder_alt": "Hero placeholder"
