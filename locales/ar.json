@@ -103,7 +103,7 @@
       "picker_group_label": "اختر مجموعتك",
       "pill_best_value": "الأوفر",
       "pill_three_kits": "اشترِ مجموعتين والثالثة مجانًا",
-      "sale_offer_block": "عروض الاثنين الإلكتروني لفترة محدودة",
+      "sale_offer_block": "آخر فرصة: عروض سايبر مونداي",
       "sticky_four_kits": "4 مجموعات",
       "sticky_three_kits": "3 مجموعات",
       "three_kits_line": "+ 3 عبوات لاصقات إضافية مجانًا، بقيمة {{ amount }}",
@@ -275,7 +275,7 @@
     "header": {
       "sale_bar_offer_main": "خصم 20% على مجموعة aira",
       "sale_bar_offer_tail": "+ هدية مجانية",
-      "sale_bar_title": "عروض الاثنين الإلكتروني"
+      "sale_bar_title": "عروض سايبر مونداي"
     },
     "hero": {
       "placeholder_alt": "صورة رئيسية مؤقتة"
