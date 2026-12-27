@@ -328,12 +328,14 @@
       "onetime_gift_line": "+ Free refill pouch, worth {{ amount }}"
     },
     "product_refill": {
-      "biggest_saving": "· Biggest saving",
+      "choose_refills": "Choose your refills",
       "faq_fall_off_answer": "The medical-grade adhesive holds all night, even for restless sleepers. The magnetic strip weighs less than 2 grams: most people forget it's there within minutes.",
       "pack_size": "Pack size",
       "pairs": "{{ pairs }} pairs",
-      "plan": "Plan",
-      "pouch_note": "Each pouch is 30 pairs. Choose 2 or 3 and the pack price applies automatically."
+      "plan_line": "60 pairs every 2 months. Skip, pause or cancel anytime.",
+      "plan_save": "Save {{ percent }}%",
+      "plan_title": "Refill plan",
+      "pouch_pairs_note": "Each pouch is 30 pairs."
     },
     "research_book": {
       "pages": "Pages",

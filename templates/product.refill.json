@@ -12,30 +12,6 @@
     "main": {
       "type": "product-refill",
       "blocks": {
-        "perk_1": {
-          "type": "refill_perk",
-          "settings": {
-            "text": "Save 20% on all refills"
-          }
-        },
-        "perk_2": {
-          "type": "refill_perk",
-          "settings": {
-            "text": "VIP customer service"
-          }
-        },
-        "perk_3": {
-          "type": "refill_perk",
-          "settings": {
-            "text": "Pause or cancel anytime"
-          }
-        },
-        "perk_4": {
-          "type": "refill_perk",
-          "settings": {
-            "text": "Never run out"
-          }
-        },
         "trust_1": {
           "type": "trust_badge",
           "settings": {
@@ -80,10 +56,6 @@
         }
       },
       "block_order": [
-        "perk_1",
-        "perk_2",
-        "perk_3",
-        "perk_4",
         "trust_1",
         "trust_2",
         "trust_3",
@@ -92,13 +64,10 @@
         "faq_3"
       ],
       "settings": {
+        "pack_two_saving_percent": "0",
+        "pack_three_saving_percent": "10",
         "pretitle_badge": "30-night guarantee",
         "product_subtitle": "Replacement adhesive tabs for your aira magnetic nasal strip.",
-        "plan_badge": "Best value",
-        "plan_title": "Monthly refill plan | 30 pairs",
-        "plan_save_text": "Save 20% on refills",
-        "plan_compare_price": "",
-        "plan_price": "",
         "starter_link_label": "Need an aira kit? Start here",
         "starter_link_url": "shopify://products/aira-kit"
       }

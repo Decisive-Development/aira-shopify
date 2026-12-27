@@ -6,44 +6,62 @@
 	if pouch_variant == blank
 		assign pouch_variant = product.selected_or_first_available_variant | default: product.variants.first
 	endif
-	assign has_selling_plans = false
-	if product.selling_plan_groups.size > 0
-		assign has_selling_plans = true
-		assign sp_group = product.selling_plan_groups.first
-		assign sp_first = sp_group.selling_plans.first
-		assign sp_allocation = pouch_variant.selling_plan_allocations | where: "selling_plan_id", sp_first.id | first
-	endif
-	# The plan's price per delivery, on its card and in the sticky bar.
-	capture plan_price_money
-		if sp_allocation
-			render 'price', cents: sp_allocation.per_delivery_price
-		else
-			assign plan_price_cents = section.settings.plan_price | default: pouch_variant.price
-			render 'price', cents: plan_price_cents
-		endif
-	endcapture
 
-	# Pack size chips (one-time): every chip is a QUANTITY of the one 30-pair
+	# The refill plan (brief of 27 Dec 2026): the product's first selling plan,
+	# which the app Seal Subscriptions makes, once the pouch has a price on it.
+	# One delivery is plan_pouches pouches, so the plan card's struck value is
+	# that many at the pouch's price, its price that many at the plan's, and
+	# its saving is worked out from the two as a whole percentage. Nothing is
+	# typed. Without a plan the page is the three packs.
+	assign plan_card = false
+	if product.selling_plan_groups.size > 0 and pouch_variant.price > 0
+		assign refill_plan = product.selling_plan_groups.first.selling_plans.first
+		assign refill_plan_allocation = nil
+		for alloc in pouch_variant.selling_plan_allocations
+			if alloc.selling_plan.id == refill_plan.id
+				assign refill_plan_allocation = alloc
+				break
+			endif
+		endfor
+		if refill_plan_allocation
+			assign plan_card = true
+			# The pouches one plan delivery holds, which is also the quantity the
+			# plan's card adds. The plan in Seal and the page's strings ("60 pairs
+			# every 2 months") say two: they change together.
+			assign plan_pouches = 2
+			assign plan_full = pouch_variant.price | times: plan_pouches
+			assign plan_price = refill_plan_allocation.price | times: plan_pouches
+			assign plan_percent = pouch_variant.price | minus: refill_plan_allocation.price | times: 100.0 | divided_by: pouch_variant.price | round
+		endif
+	endif
+
+	# Pack size cards (bought once): every card is a QUANTITY of the one 30-pair
 	# pouch variant, never a variant switch. Tier prices are the pouch's price
 	# times the quantity less the section's saving percentages, the ones the
 	# "60-pack saving" and "90-pack saving" automatic discounts take off, so
 	# they read right in every currency and match the cart; the discounts and
-	# the settings must change together. Fields per tier: qty | pairs | price¢
-	# | strike¢. The chips and the sticky bar's prices both come from it.
+	# the settings must change together. A saving of 0 or blank leaves the
+	# tier at full price with no struck value. Fields per tier: qty | pairs |
+	# price¢ | strike¢ (0 for none). The cards, the button's labels and the
+	# sticky bar's prices all come from it.
 	assign pack_two_full = pouch_variant.price | times: 2
 	assign pack_two_saving = pack_two_full | times: section.settings.pack_two_saving_percent | divided_by: 100.0 | round
 	assign pack_two_price = pack_two_full | minus: pack_two_saving
+	assign pack_two_strike = 0
+	if pack_two_saving > 0
+		assign pack_two_strike = pack_two_full
+	endif
 	assign pack_three_full = pouch_variant.price | times: 3
 	assign pack_three_saving = pack_three_full | times: section.settings.pack_three_saving_percent | divided_by: 100.0 | round
 	assign pack_three_price = pack_three_full | minus: pack_three_saving
-	assign pack_tiers = '1|30|' | append: pouch_variant.price | append: '|0,2|60|' | append: pack_two_price | append: '|' | append: pack_two_full | append: ',3|90|' | append: pack_three_price | append: '|' | append: pack_three_full | split: ','
+	assign pack_three_strike = 0
+	if pack_three_saving > 0
+		assign pack_three_strike = pack_three_full
+	endif
+	assign pack_tiers = '1|30|' | append: pouch_variant.price | append: '|0,2|60|' | append: pack_two_price | append: '|' | append: pack_two_strike | append: ',3|90|' | append: pack_three_price | append: '|' | append: pack_three_strike | split: ','
 -%}
 
 <style>
-	/* .plan-card and .plan-perks live in assets/critical.source.css, shared with
-	   sections/product.liquid. They used to be defined here too and the two
-	   copies drifted. */
-
 	/* Accordion content — bullet lists */
 	.product-info-content ul {
 		list-style: none;
@@ -106,100 +124,134 @@
 
 				<form action="{{ routes.cart_add_url }}" method="post" class="flex flex-col gap-5" data-refill-form>
 					<input type="hidden" name="id" value="{{ pouch_variant.id }}" data-variant-id>
-					<input type="hidden" name="quantity" value="1" data-quantity-input>
-					{%- if has_selling_plans -%}
-						<input type="hidden" name="selling_plan" value="" data-selling-plan-input>
+					{%- comment -%}
+						What the picked card adds. The fields are written here for the
+						card that is picked on load (the plan when there is one, else 30
+						pairs), so the form is right before the script runs; the script
+						writes them again on every pick.
+					{%- endcomment -%}
+					{%- if plan_card -%}
+						<input type="hidden" name="quantity" value="{{ plan_pouches }}" data-quantity-input>
+						<input type="hidden" name="selling_plan" value="{{ refill_plan.id }}" data-selling-plan-input>
+					{%- else -%}
+						<input type="hidden" name="quantity" value="1" data-quantity-input>
 					{%- endif -%}
 
 					{%- comment -%}
 						The single-variant product's option name is Shopify's phantom
 						"Title", so the label is fixed rather than read off the product.
 					{%- endcomment -%}
-					{%- if has_selling_plans -%}
-						<p class="text-xs font-bold uppercase tracking-widest text-copy">{{ 'sections.product_refill.plan' | t }}</p>
+					{%- if plan_card -%}
+						<p class="text-xs font-bold uppercase tracking-widest text-copy">{{ 'sections.product_refill.choose_refills' | t }}</p>
 					{%- else -%}
 						<p class="text-xs font-bold uppercase tracking-widest text-copy">{{ 'sections.product_refill.pack_size' | t }}</p>
 					{%- endif -%}
 
 					<div class="flex flex-col gap-3">
 
-						{%- if has_selling_plans -%}
-						{%- comment -%} ── Monthly Refill Plan card ── {%- endcomment -%}
-						<button
-							type="button"
-							class="plan-card relative flex flex-col gap-3 p-4 rounded-2xl border text-left"
-							data-plan-btn="subscribe"
-							data-selling-plan="{% if sp_allocation %}{{ sp_first.id }}{% endif %}"
-						>
-							{%- if section.settings.plan_badge != blank -%}
-								<span class="absolute -top-3 left-4 px-3 py-1 rounded-full bg-main text-white text-xs font-bold">
-									{{ section.settings.plan_badge }}
+						{%- if plan_card -%}
+							{%- comment -%}
+								── Refill plan card (brief of 27 Dec 2026) ──
+								Picked on load. Start side: the name with the saving as a navy
+								pill beside it, and one line under them. End side: its pouches
+								at full price, struck, over the plan's price for them. The
+								saving and both amounts are worked out at the top of the file;
+								a plan that saves nothing has no pill and no struck value. The
+								line types "60 pairs" and "2 months" in its string: it changes
+								together with the plan in Seal and plan_pouches above.
+							{%- endcomment -%}
+							<button
+								type="button"
+								class="plan-card flex items-start justify-between gap-4 p-4 rounded-2xl border text-start is-selected"
+								aria-pressed="true"
+								data-refill-choice="plan"
+								data-pack-qty="{{ plan_pouches }}"
+								data-selling-plan="{{ refill_plan.id }}"
+							>
+								<span class="block">
+									<span class="flex items-center gap-2 flex-wrap">
+										<span class="font-heading font-bold text-title text-base">{{ 'sections.product_refill.plan_title' | t }}</span>
+										{%- if plan_percent > 0 -%}
+											{%- assign plan_save_label = 'sections.product_refill.plan_save' | t: percent: plan_percent -%}
+											{%- render 'pill-badge', label: plan_save_label, flow: true -%}
+										{%- endif -%}
+									</span>
+									<span class="block mt-1 text-copy text-sm">{{ 'sections.product_refill.plan_line' | t }}</span>
 								</span>
-							{%- endif -%}
-							<div class="flex items-center justify-between gap-4">
-								<div class="flex items-baseline gap-2 flex-wrap">
-									<span class="font-heading font-bold text-title text-base">{{ section.settings.plan_title | default: 'Monthly Refill Plan | 30 pairs' }}</span>
-									{%- if section.settings.plan_save_text != blank -%}
-										<span class="text-highlight text-sm font-bold">· {{ section.settings.plan_save_text }}</span>
+								<span class="block text-end shrink-0">
+									{%- if plan_price < plan_full -%}
+										<span class="block text-copy text-sm line-through">{%- render 'price', cents: plan_full -%}</span>
 									{%- endif -%}
-								</div>
-								<span class="font-heading font-bold text-title text-lg shrink-0" data-subscribe-price>{{ plan_price_money }}</span>
-							</div>
-							{%- assign perk_blocks = section.blocks | where: "type", "refill_perk" -%}
-							{%- if perk_blocks.size > 0 -%}
-								<ul class="plan-perks flex flex-col gap-2">
-									{%- for block in perk_blocks -%}
-										<li class="flex items-start gap-2.5 text-sm text-copy" {{ block.shopify_attributes }}>
-											{%- render 'icon-tick' -%}
-											{{ block.settings.text }}
-										</li>
-									{%- endfor -%}
-								</ul>
-							{%- endif -%}
-						</button>
+									<span class="block font-heading font-bold text-title text-lg">{%- render 'price', cents: plan_price -%}</span>
+								</span>
+							</button>
 						{%- endif -%}
 
 						{%- comment -%}
-							── Pack size chips (one-time) ──
+							── Pack size cards (bought once) ──
 							Quantities of the one pouch variant, from the tier table at the
-							top of the file; the first is selected on load.
+							top of the file. Without a plan the first is picked on load. A
+							tier with no saving has no struck value.
 						{%- endcomment -%}
 						{%- for tier in pack_tiers -%}
-							{%- assign t = tier | split: '|' -%}
+							{%- liquid
+								assign t = tier | split: '|'
+								assign pair_count = t[1]
+								assign tier_picked = false
+								if forloop.first and plan_card == false
+									assign tier_picked = true
+								endif
+							-%}
 							<button
 								type="button"
-								class="plan-card flex items-center justify-between gap-4 p-4 rounded-2xl border text-left {% if forloop.first %}is-selected{% endif %}"
-								data-plan-btn="onetime"
+								class="plan-card flex items-center justify-between gap-4 p-4 rounded-2xl border text-start{% if tier_picked %} is-selected{% endif %}"
+								aria-pressed="{{ tier_picked }}"
+								data-refill-choice="{{ pair_count }}"
 								data-pack-qty="{{ t[0] }}"
 							>
-								<div class="flex items-baseline gap-2 flex-wrap">
-									{%- assign pair_count = t[1] -%}<span class="font-heading font-bold text-title text-base">{{ 'sections.product_refill.pairs' | t: pairs: pair_count }}</span>
-									{%- if forloop.last -%}
-										<span class="text-highlight text-sm font-bold">{{ 'sections.product_refill.biggest_saving' | t }}</span>
-									{%- endif -%}
-								</div>
-								<div class="text-right shrink-0">
+								<span class="font-heading font-bold text-title text-base">{{ 'sections.product_refill.pairs' | t: pairs: pair_count }}</span>
+								<span class="block text-end shrink-0">
 									{%- if t[3] != '0' -%}
 										<span class="block text-copy text-sm line-through">{%- assign tier_cents = t[3] | plus: 0 -%}{%- render 'price', cents: tier_cents -%}</span>
 									{%- endif -%}
-									<span class="font-heading font-bold text-title text-lg">{%- assign tier_cents = t[2] | plus: 0 -%}{%- render 'price', cents: tier_cents -%}</span>
-								</div>
+									<span class="block font-heading font-bold text-title text-lg">{%- assign tier_cents = t[2] | plus: 0 -%}{%- render 'price', cents: tier_cents -%}</span>
+								</span>
 							</button>
 						{%- endfor -%}
 
 					</div>
 
-					<p class="text-copy text-sm">{{ 'sections.product_refill.pouch_note' | t }}</p>
+					<p class="text-copy text-sm">{{ 'sections.product_refill.pouch_pairs_note' | t }}</p>
 
-					{%- comment -%} ── Add to cart (cta-button solid/lg) ── {%- endcomment -%}
+					{%- comment -%}
+						── Add to cart (cta-button solid/lg) ──
+						The label carries the price of the choice, as the kit page's
+						does: one label per choice inside the button (the plan's, then
+						each pack's) and the script shows the picked one, so no price is
+						retyped. `t` escapes what it interpolates, so each <bdi> amount
+						goes in after it.
+					{%- endcomment -%}
 					{%- liquid
 						assign atc_label = 'general.sold_out' | t
 						assign atc_disabled = true
 						if pouch_variant.available
-							assign atc_label = 'general.add_to_cart' | t
 							assign atc_disabled = false
 						endif
 					-%}
+					{%- unless atc_disabled -%}
+						{%- capture atc_label -%}
+							{%- if plan_card -%}
+								{%- capture choice_price_html -%}<bdi>{%- render 'price', cents: plan_price -%}</bdi>{%- endcapture -%}
+								<span data-pick-choice="plan">{{ 'products.kit_page.add_to_cart_price' | t: price: '__PRICE__' | replace: '__PRICE__', choice_price_html }}</span>
+							{%- endif -%}
+							{%- for tier in pack_tiers -%}
+								{%- assign t = tier | split: '|' -%}
+								{%- assign tier_cents = t[2] | plus: 0 -%}
+								{%- capture choice_price_html -%}<bdi>{%- render 'price', cents: tier_cents -%}</bdi>{%- endcapture -%}
+								<span data-pick-choice="{{ t[1] }}"{% if plan_card or forloop.first == false %} hidden{% endif %}>{{ 'products.kit_page.add_to_cart_price' | t: price: '__PRICE__' | replace: '__PRICE__', choice_price_html }}</span>
+							{%- endfor -%}
+						{%- endcapture -%}
+					{%- endunless -%}
 					{%- render 'cta-button',
 						label: atc_label,
 						variant: 'solid',
@@ -280,16 +332,17 @@
 	<div class="flex flex-col min-w-0">
 		<p class="font-heading font-semibold text-main text-sm truncate">{%- render 'product-title', title: product.title -%}</p>
 		{%- comment -%}
-			One price per choice (the plan, then each pack size) and the script
-			shows the chosen one (the 30-pair chip on load): no price is ever
-			retyped, so a currency app converts them where they are.
+			One price per choice (the plan's two pouches, then each pack size)
+			and the script shows the chosen one (the card picked on load: the
+			plan when there is one, else 30 pairs): no price is ever retyped,
+			so a currency app converts them where they are.
 		{%- endcomment -%}
-		{%- if has_selling_plans -%}
-			<span class="font-heading font-bold text-main text-lg" data-sticky-price="subscribe" hidden>{{ plan_price_money }}</span>
+		{%- if plan_card -%}
+			<span class="font-heading font-bold text-main text-lg" data-sticky-price="plan">{%- render 'price', cents: plan_price -%}</span>
 		{%- endif -%}
 		{%- for tier in pack_tiers -%}
 			{%- assign t = tier | split: '|' -%}
-			<span class="font-heading font-bold text-main text-lg" data-sticky-price="{{ t[0] }}"{% unless forloop.first %} hidden{% endunless %}>{%- assign tier_cents = t[2] | plus: 0 -%}{%- render 'price', cents: tier_cents -%}</span>
+			<span class="font-heading font-bold text-main text-lg" data-sticky-price="{{ t[1] }}"{% if plan_card or forloop.first == false %} hidden{% endif %}>{%- assign tier_cents = t[2] | plus: 0 -%}{%- render 'price', cents: tier_cents -%}</span>
 		{%- endfor -%}
 	</div>
 	{%- liquid
@@ -318,38 +371,61 @@
 	var qtyInput = form.querySelector('[data-quantity-input]');
 	var sellingPlanInput = form.querySelector('[data-selling-plan-input]');
 	var addBtn = form.querySelector('[data-add-to-cart]');
-	var planBtns = section.querySelectorAll('[data-plan-btn]');
+	var choiceBtns = section.querySelectorAll('[data-refill-choice]');
 
-	/* ── Card selection — only one active at a time ──
-	   A chip is a quantity of the single pouch variant (data-pack-qty), so
-	   selecting one moves the hidden quantity input and shows that choice's
-	   price in the sticky bar (the markup holds one per choice, so no price
-	   is ever retyped and a currency app can convert them where they are).
-	   The variant id input never changes. */
+	/* Microsoft Clarity tags, when its script is on the page. */
+	function clarity(key, value) {
+		if (typeof window.clarity === 'function') window.clarity('set', key, value);
+	}
+
+	/* ── Card selection: only one picked at a time ──
+	   Every card is a quantity of the single pouch variant (data-pack-qty):
+	   the packs 1, 2 or 3 pouches bought once, the refill plan its two
+	   pouches with the plan's id (data-selling-plan). Picking one writes
+	   both to the form's hidden fields and shows that choice's label in
+	   the button and its price in the sticky bar (the markup holds one per
+	   choice, so no price is ever retyped and a currency app can convert
+	   them where they are). The variant id input never changes. */
 	var stickyPrices = document.querySelectorAll('[data-sticky-price]');
 
+	function pickedCard() {
+		return section.querySelector('[data-refill-choice].is-selected') || choiceBtns[0];
+	}
+
 	function selectCard(activeBtn) {
-		planBtns.forEach(function (b) { b.classList.remove('is-selected'); });
-		activeBtn.classList.add('is-selected');
-
-		var type = activeBtn.getAttribute('data-plan-btn');
-		var choice = type === 'subscribe' ? 'subscribe' : (activeBtn.getAttribute('data-pack-qty') || '1');
-
-		if (type === 'subscribe') {
-			if (sellingPlanInput) sellingPlanInput.value = activeBtn.getAttribute('data-selling-plan') || '';
-			if (qtyInput) qtyInput.value = 1;
-		} else {
-			if (sellingPlanInput) sellingPlanInput.value = '';
-			if (qtyInput) qtyInput.value = activeBtn.getAttribute('data-pack-qty') || 1;
-		}
-
+		if (!activeBtn) return;
+		var choice = activeBtn.getAttribute('data-refill-choice');
+		choiceBtns.forEach(function (b) {
+			var on = b === activeBtn;
+			b.classList.toggle('is-selected', on);
+			b.setAttribute('aria-pressed', on ? 'true' : 'false');
+		});
+		if (qtyInput) qtyInput.value = activeBtn.getAttribute('data-pack-qty') || 1;
+		if (sellingPlanInput) sellingPlanInput.value = activeBtn.getAttribute('data-selling-plan') || '';
+		/* The button's labels are read each time: the drawer rebuilds the
+		   button's markup after an add, and "Sold out" has none. */
+		if (addBtn) addBtn.querySelectorAll('[data-pick-choice]').forEach(function (el) { el.hidden = el.getAttribute('data-pick-choice') !== choice; });
 		stickyPrices.forEach(function (el) { el.hidden = el.getAttribute('data-sticky-price') !== choice; });
 	}
 
-	planBtns.forEach(function (btn) {
+	choiceBtns.forEach(function (btn) {
 		btn.addEventListener('click', function () {
 			selectCard(btn);
 		});
+	});
+
+	/* The picked card is written to the form again on load, after a return
+	   from the back-forward cache or a reload (a browser can bring back old
+	   values in the hidden fields) and once the drawer hands the button back
+	   after an add, so the page and the form always agree. */
+	function syncPicked() { selectCard(pickedCard()); }
+	window.addEventListener('pageshow', syncPicked);
+	form.addEventListener('aira:add-settled', syncPicked);
+	syncPicked();
+	/* Before the drawer's own submit handler (it listens on the document). */
+	form.addEventListener('submit', function () {
+		var picked = pickedCard();
+		if (picked) clarity('refill_choice', picked.getAttribute('data-refill-choice'));
 	});
 
 	/* ── FAQ accordion ── */
@@ -431,14 +507,14 @@
 			"id": "pack_two_saving_percent",
 			"label": "60 pairs saving (%)",
 			"default": "10",
-			"info": "The percentage the automatic discount '60-pack saving' takes off 2 pouches, digits and a point only. The 60-pair chip shows 2 pouches less this, in the shopper's currency. Change it only together with the discount in Discounts."
+			"info": "The percentage the automatic discount '60-pack saving' takes off 2 pouches, digits and a point only. The 60-pair card shows 2 pouches less this, in the shopper's currency. 0 or blank means no saving is shown: the card has the full price and no struck value. Change it only together with the discount in Discounts."
 		},
 		{
 			"type": "text",
 			"id": "pack_three_saving_percent",
 			"label": "90 pairs saving (%)",
 			"default": "15",
-			"info": "The percentage the automatic discount '90-pack saving' takes off 3 pouches, digits and a point only. The 90-pair chip shows 3 pouches less this, in the shopper's currency. Change it only together with the discount in Discounts."
+			"info": "The percentage the automatic discount '90-pack saving' takes off 3 pouches, digits and a point only. The 90-pair card shows 3 pouches less this, in the shopper's currency. 0 or blank means no saving is shown: the card has the full price and no struck value. Change it only together with the discount in Discounts."
 		},
 		{
 			"type": "header",
@@ -464,41 +540,6 @@
 		},
 		{
 			"type": "header",
-			"content": "Refill Plan card"
-		},
-		{
-			"type": "text",
-			"id": "plan_badge",
-			"label": "Badge text",
-			"default": "MOST POPULAR"
-		},
-		{
-			"type": "text",
-			"id": "plan_title",
-			"label": "Plan title",
-			"default": "Refill Plan | 30 Uses"
-		},
-		{
-			"type": "text",
-			"id": "plan_save_text",
-			"label": "Save text (preview, no selling plan)",
-			"default": "Save 20%",
-			"info": "Shown when no selling plans are configured."
-		},
-		{
-			"type": "text",
-			"id": "plan_compare_price",
-			"label": "Compare price (preview)",
-			"info": "Strikethrough price when no selling plans. E.g. $25.00"
-		},
-		{
-			"type": "text",
-			"id": "plan_price",
-			"label": "Plan price (preview)",
-			"info": "Displayed price when no selling plans. E.g. $20.00"
-		},
-		{
-			"type": "header",
 			"content": "Links"
 		},
 		{
@@ -514,18 +555,6 @@
 		}
 	],
 	"blocks": [
-		{
-			"type": "refill_perk",
-			"name": "Refill perk",
-			"settings": [
-				{
-					"type": "text",
-					"id": "text",
-					"label": "Perk text",
-					"default": "Save 20% on all refills"
-				}
-			]
-		},
 		{
 			"type": "trust_badge",
 			"name": "Trust badge",
