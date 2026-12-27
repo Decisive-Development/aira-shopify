@@ -35,18 +35,22 @@
       assign seo_description = 'snippets.seo_meta.index_description_html' | t
 
     when 'product'
-      case product.handle
-        when 'aira-kit'
-          assign seo_title = 'snippets.seo_meta.kit_title_html' | t
-          # The sentence "$49.99 with a free refill pack at launch." in
-          # snippets.seo_meta.kit_description_html (both locale files) is tied to
-          # the launch offer. When the offer ends, drop that sentence and keep
-          # the description under 155 characters.
-          assign seo_description = 'snippets.seo_meta.kit_description_html' | t
-        when 'aira-refill-tabs'
-          assign seo_title = 'snippets.seo_meta.refill_title_html' | t
-          assign seo_description = 'snippets.seo_meta.refill_description_html' | t
-      endcase
+      # Which product is the kit and which the refill pouch: Theme settings >
+      # Offers, blank on the live theme, where they are the products with the
+      # handles below.
+      assign seo_kit = settings.kit_product | default: all_products['aira-kit']
+      assign seo_refill = settings.refill_product | default: all_products['aira-refill-tabs']
+      if product.handle == seo_kit.handle
+        assign seo_title = 'snippets.seo_meta.kit_title_html' | t
+        # The sentence "$49.99 with a free refill pack at launch." in
+        # snippets.seo_meta.kit_description_html (both locale files) is tied to
+        # the launch offer. When the offer ends, drop that sentence and keep
+        # the description under 155 characters.
+        assign seo_description = 'snippets.seo_meta.kit_description_html' | t
+      elsif product.handle == seo_refill.handle
+        assign seo_title = 'snippets.seo_meta.refill_title_html' | t
+        assign seo_description = 'snippets.seo_meta.refill_description_html' | t
+      endif
 
     when 'collection'
       case collection.handle
