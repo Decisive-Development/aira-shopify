@@ -428,13 +428,6 @@
       "sending": "Sending",
       "success_default": "Check your inbox. Your code is on its way."
     },
-    "product_card": {
-      "one_time_purchase": "One-time purchase",
-      "or_buy_one_time": "Or buy one time",
-      "save": "Save {{ amount }}",
-      "subscribe_body": "Hassle-free restock at a discount, delivered on your schedule",
-      "subscribe_save": "Subscribe & save"
-    },
     "product_gallery": {
       "kind_external_video": "external_video",
       "kind_image": "image",

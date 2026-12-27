@@ -411,13 +411,6 @@
       "page_html": "&ndash; الصفحة {{ page }}",
       "tagged_html": "&ndash; الوسم «{{ tags }}»"
     },
-    "product_card": {
-      "one_time_purchase": "شراء لمرة واحدة",
-      "or_buy_one_time": "أو اشترِ لمرة واحدة",
-      "save": "وفّر {{ amount }}",
-      "subscribe_body": "تجديد تلقائي بلا عناء وبسعر مخفّض، يصلك حسب جدولك",
-      "subscribe_save": "اشترك ووفّر"
-    },
     "product_gallery": {
       "kind_external_video": "فيديو من مصدر خارجي",
       "kind_image": "صورة",
