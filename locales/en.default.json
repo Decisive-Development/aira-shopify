@@ -406,6 +406,8 @@
       },
       "guarantee": "30-night guarantee",
       "increase_quantity": "Increase quantity",
+      "plan_line_kit": "Refill plan: 60 pairs every 2 months, 20% off",
+      "plan_line_pouch": "Refill plan: every 2 months, 20% off",
       "remove_code": "Remove code {{ code }}",
       "second_kit_add": "Add",
       "second_kit_line": "It comes with its own free refill pouch.",
