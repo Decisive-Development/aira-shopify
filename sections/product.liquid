@@ -1,57 +1,119 @@
 {%- liquid
 	assign current_variant = product.selected_or_first_available_variant | default: product.variants.first
-	assign has_selling_plans = false
-	if product.selling_plan_groups.size > 0
-		assign has_selling_plans = true
-		assign sp_group = product.selling_plan_groups.first
-		assign sp_first = sp_group.selling_plans.first
-		assign sp_allocation = nil
-		for alloc in current_variant.selling_plan_allocations
-			if alloc.selling_plan.id == sp_first.id
-				assign sp_allocation = alloc
-				break
-			endif
-		endfor
+
+	comment
+		Which product is the kit and which the refill pouch: Theme settings >
+		Offers, blank on the live theme, where they are the products with the
+		handles below. A test theme points them at its hidden test products.
+	endcomment
+	assign kit_product = settings.kit_product | default: all_products['aira-kit']
+	assign refill_product = settings.refill_product | default: all_products['aira-refill-tabs']
+	assign is_kit = false
+	if kit_product != blank and product.handle == kit_product.handle
+		assign is_kit = true
 	endif
 
 	comment
-		Launch offer: the Buy X Get Y automatic discount only zeroes the gift if
-		the gift is in the cart, so the add-to-cart carries the gift variant id
-		and cart-drawer adds it. Untick "Offer is running" to end it.
+		The pouch that travels with the kit. Two offers can send one, never
+		both at once:
+		Launch offer ("Offer is running" ticked): a free pouch with every kit.
+		The Buy X Get Y automatic discount only zeroes the gift if the gift is
+		in the cart, so the add-to-cart carries the gift variant id and
+		cart-drawer adds it. Untick "Offer is running" to end it.
+		Refill plan (brief of 27 Dec 2026), only while the launch offer is off:
+		a free first pouch with a kit bought on the plan, again an automatic
+		discount that zeroes a pouch in the cart, so the form carries the
+		pouch's id while the plan switch is on. It needs this page to be the
+		kit and both the kit and the refill product to have a selling plan
+		(the app Seal Subscriptions makes them).
+		One variant either way: the title in "Free gift variant", else the
+		first one on sale.
 	endcomment
-	assign gift_variant = nil
-	assign gift_product = section.settings.gift_product | default: all_products['aira-refill-tabs']
-	assign gift_variant_title = section.settings.gift_variant_title | default: '30'
-	if section.settings.offer_enabled and gift_product != blank
-		for v in gift_product.variants
-			if v.title == gift_variant_title
-				assign gift_variant = v
+	assign plan_wanted = false
+	if section.settings.offer_enabled
+		assign pouch_product = section.settings.gift_product | default: refill_product
+	elsif is_kit and product.selling_plan_groups.size > 0 and refill_product.selling_plan_groups.size > 0
+		assign plan_wanted = true
+		assign pouch_product = refill_product
+	endif
+	assign pouch_variant = nil
+	if pouch_product != blank
+		assign pouch_variant_title = section.settings.gift_variant_title | default: '30'
+		for v in pouch_product.variants
+			if v.title == pouch_variant_title
+				assign pouch_variant = v
 				break
 			endif
 		endfor
-		if gift_variant == nil
-			assign gift_variant = gift_product.first_available_variant
+		if pouch_variant == nil
+			assign pouch_variant = pouch_product.first_available_variant
+		endif
+	endif
+	assign gift_variant = nil
+	if section.settings.offer_enabled
+		assign gift_variant = pouch_variant
+	endif
+
+	comment
+		The refill plan's figures, none typed. The kit's own plan only starts
+		the plan: after the first order the app swaps the kit for pouches, so
+		nothing is read from it but its id and today's price. What comes later
+		is the pouch's price on the refill product's first plan, times the
+		pouches one delivery holds, and the saving is worked out from that
+		price against the pouch's own, as a whole percentage. Without both
+		allocations, or with a plan that saves nothing, there is no plan block
+		and the page is the two cards.
+	endcomment
+	assign plan_block = false
+	if plan_wanted and pouch_variant
+		assign kit_plan = product.selling_plan_groups.first.selling_plans.first
+		assign kit_plan_allocation = nil
+		for alloc in current_variant.selling_plan_allocations
+			if alloc.selling_plan.id == kit_plan.id
+				assign kit_plan_allocation = alloc
+				break
+			endif
+		endfor
+		assign refill_plan = refill_product.selling_plan_groups.first.selling_plans.first
+		assign refill_plan_allocation = nil
+		for alloc in pouch_variant.selling_plan_allocations
+			if alloc.selling_plan.id == refill_plan.id
+				assign refill_plan_allocation = alloc
+				break
+			endif
+		endfor
+		if kit_plan_allocation and refill_plan_allocation and refill_plan_allocation.price < pouch_variant.price
+			assign plan_block = true
+			# The pouches one plan delivery holds. The plan in Seal and the page's
+			# strings ("60 pairs every 2 months") say two: they change together.
+			assign plan_pouches = 2
+			assign plan_today = kit_plan_allocation.price
+			assign plan_then = refill_plan_allocation.price | times: plan_pouches
+			assign plan_percent = pouch_variant.price | minus: refill_plan_allocation.price | times: 100.0 | divided_by: pouch_variant.price | round
+			# The kit card's struck value with the switch on: the kit and its free pouch.
+			assign plan_full_value = current_variant.price | plus: pouch_variant.price
 		endif
 	endif
 
 	comment
 		3-kit offer, buy 2, get 1 free (Theme settings > Offers; 20 Nov 2026,
 		was 2 kits). The picker renders on the kit alone, the one product the
-		automatic discount is limited to. Its prices are the kit's price and
-		the saving setting, never typed: three kits less the saving
-		percentage (33.3333, one kit in three), in the shopper's currency.
+		automatic discount is limited to, with or without a refill plan. Its
+		prices are the kit's price and the saving setting, never typed: three
+		kits less the saving percentage (33.3333, one kit in three), in the
+		shopper's currency.
 		With the picker on, its radios are the form's quantity field, so the
 		hidden quantity input renders only without it, and the sticky bar
 		carries data-sticky-* hooks for the script to swap its name, price
 		and offer text.
 	endcomment
 	assign bundle_picker = false
-	if settings.bundle_picker_enabled and product.handle == 'aira-kit' and has_selling_plans == false
+	if settings.bundle_picker_enabled and is_kit
 		assign bundle_saving_cents = current_variant.price | times: 3 | times: settings.bundle_saving_percent | divided_by: 100.0 | round
 		if bundle_saving_cents > 0
 			assign bundle_picker = true
 			assign bundle_price = current_variant.price | times: 3 | minus: bundle_saving_cents
-			# The second card's full value, struck through: three kits and their three free pouches.
+			# The second card's full value, struck through: three kits, and under the launch offer their three free pouches.
 			assign bundle_full_value = current_variant.price | times: 3
 			if gift_variant
 				assign bundle_gift_value = gift_variant.price | times: 3
@@ -75,7 +137,7 @@
 		assign family_price = current_variant.price | times: 4 | minus: family_saving_cents
 		if family_saving_cents > 0 and family_price > 0
 			assign family_pack = true
-			# The third card's full value, struck through: four kits and their four free pouches.
+			# The third card's full value, struck through: four kits, and under the launch offer their four free pouches.
 			assign family_full_value = current_variant.price | times: 4
 			if gift_variant
 				assign family_gift_value = gift_variant.price | times: 4
@@ -90,16 +152,12 @@
 		the picker nor the family pack.
 	endcomment
 	assign sale_offer_block = false
-	if settings.sale_offer_line_enabled and product.handle == 'aira-kit'
+	if settings.sale_offer_line_enabled and is_kit
 		assign sale_offer_block = true
 	endif
 -%}
 
 <style>
-	/* .plan-card and .plan-perks live in assets/critical.source.css, shared with
-	   sections/product-refill.liquid. They used to be defined here too and the
-	   two copies drifted. */
-
 	/* Accordion content — bullet lists */
 	.product-info-content ul {
 		list-style: none;
@@ -233,12 +291,16 @@
 					<input type="hidden" name="quantity" value="1">
 					{%- endunless %}
 
-					{%- comment -%} ── PLAN selector — only when a selling plan exists ── {%- endcomment -%}
-					{%- if has_selling_plans -%}
+					{%- comment -%}
+						── Refill plan (brief of 27 Dec 2026) ──
+						Empty until the plan's switch in the kit's card is on, when the
+						script writes the kit's plan id here.
+					{%- endcomment -%}
+					{%- if plan_block -%}
 						<input type="hidden" name="selling_plan" value="" data-selling-plan-input>
 					{%- endif -%}
 
-						<div class="flex flex-col gap-3">
+					<div class="flex flex-col gap-3">
 
 						{%- if sale_offer_block -%}
 							{%- comment -%}
@@ -253,77 +315,22 @@
 								<span>{{ 'products.kit_page.sale_offer_block' | t }}</span>
 							</p>
 						{%- endif -%}
-						{%- if has_selling_plans -%}
-						{%- comment -%} ── Subscription card ── {%- endcomment -%}
-						<button
-							type="button"
-							class="plan-card relative flex flex-col gap-3 p-5 rounded-2xl border border-border bg-bg text-left"
-							data-plan-btn="subscribe"
-							data-selling-plan-id="{{ sp_first.id }}"
-						>
-							{%- if section.settings.plan_badge != blank -%}
-								<span class="absolute -top-3 left-4 px-3 py-1 rounded-full bg-main text-white text-xs font-bold">
-									{{ section.settings.plan_badge }}
-								</span>
-							{%- endif -%}
-
-							<div class="flex items-center justify-between gap-4">
-								<div>
-									<span class="font-heading font-bold text-title text-lg leading-tight block">{{ section.settings.plan_title | default: 'The aira kit + monthly refills' }}</span>
-									{%- if has_selling_plans and sp_allocation -%}
-										{%- assign save_amount = current_variant.price | minus: sp_allocation.per_delivery_price -%}
-										{%- if save_amount > 0 -%}
-											{%- comment -%} `t` escapes what it interpolates, so the <bdi> amount goes in after it. {%- endcomment -%}
-											{%- capture save_money_html -%}<bdi>{%- render 'price', cents: save_amount -%}</bdi>{%- endcapture -%}<p class="text-highlight text-sm font-bold mt-0.5">{{ 'sections.product.save_on_refills' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', save_money_html }}</p>
-										{%- endif -%}
-									{%- elsif section.settings.plan_save_text != blank -%}
-										<p class="text-highlight text-sm font-bold mt-0.5">{{ section.settings.plan_save_text }}</p>
-									{%- endif -%}
-								</div>
-								<div class="text-right shrink-0">
-									{%- if has_selling_plans and sp_allocation -%}
-										<span class="text-copy text-sm line-through">{%- render 'price', cents: current_variant.price -%}</span>
-										<span class="font-heading font-bold text-title text-xl md:text-2xl block">{%- render 'price', cents: sp_allocation.per_delivery_price -%}</span>
-									{%- else -%}
-										{%- if section.settings.plan_compare_price != blank -%}
-											<span class="text-copy text-sm line-through">{{ section.settings.plan_compare_price }}</span>
-										{%- endif -%}
-										<span class="font-heading font-bold text-title text-xl md:text-2xl block">{%- assign plan_price_cents = section.settings.plan_price | default: current_variant.price -%}{%- render 'price', cents: plan_price_cents -%}</span>
-									{%- endif -%}
-								</div>
-							</div>
-
-							{%- comment -%} Plan perks checklist {%- endcomment -%}
-							{%- assign perk_blocks = section.blocks | where: "type", "plan_perk" -%}
-							{%- if perk_blocks.size > 0 -%}
-								<ul class="plan-perks flex flex-col gap-2 mt-1">
-									{%- for block in perk_blocks -%}
-										<li class="flex items-start gap-2.5 text-sm text-copy" {{ block.shopify_attributes }}>
-											{%- render 'icon-tick' -%}
-											{{ block.settings.text }}
-										</li>
-									{%- endfor -%}
-								</ul>
-							{%- endif -%}
-						</button>
-						{%- endif -%}
 
 						{%- comment -%}
-							── One-time purchase card (default selected) ──
-							A button while there is a plan to toggle between, a plain
-							panel when the buy box has collapsed to one-time only.
+							── The kit's card, top part ──
+							The name, one line under it and the price. The line says what
+							is in the box. While the launch offer runs (gift_variant set)
+							it states the free pouch and its worth instead, with the struck
+							bundle value above the price, all from the two variants'
+							prices, never typed (Tom, 2026-10-11). With the refill plan the
+							struck value is the kit and its free pouch, and the script
+							shows it while the plan's switch is on.
+							The ids exist only with the 1 kit / 3 kits cards, where this
+							part is a radio's label: they give the radio a short name (name
+							and price) and a description (the line) instead of the whole
+							card.
 						{%- endcomment -%}
-						{%- comment -%}
-							While the launch offer runs (gift_variant set), the card states the
-							free pouch under the name, its worth and the struck bundle value,
-							all from the two variants' prices, never typed (Tom, 2026-10-11).
-						{%- endcomment -%}
-						{%- comment -%}
-							The ids exist only with the 1 kit / 3 kits cards, where the card is a
-							radio's label: they give the radio a short name (name and price) and
-							a description (the gift line) instead of the whole card.
-						{%- endcomment -%}
-						{%- capture onetime_card -%}
+						{%- capture kit_card_top -%}
 							<div class="flex items-start justify-between gap-4">
 								<div>
 									<span class="font-heading font-bold text-title text-lg leading-tight block"{% if bundle_picker %} id="kit-card-one-title"{% endif %}>{{ product_name }}</span>
@@ -331,62 +338,91 @@
 										{%- comment -%} `t` escapes what it interpolates, so the <bdi> amount goes in after it. {%- endcomment -%}
 										{%- capture gift_price_html -%}<bdi>{%- render 'price', cents: gift_variant.price -%}</bdi>{%- endcapture -%}
 										<span class="text-highlight text-sm font-bold block mt-0.5"{% if bundle_picker %} id="kit-card-one-line"{% endif %}>{{ 'sections.product.onetime_gift_line' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', gift_price_html }}</span>
+									{%- else -%}
+										<span class="text-copy text-sm block mt-0.5"{% if bundle_picker %} id="kit-card-one-line"{% endif %}>{{ 'products.kit_page.card_pairs_line' | t }}</span>
 									{%- endif -%}
 								</div>
 								<div class="text-end shrink-0">
 									{%- if gift_variant -%}
 										{%- assign bundle_value = current_variant.price | plus: gift_variant.price -%}
 										<span class="text-highlight text-sm font-semibold line-through block">{%- render 'price', cents: bundle_value -%}</span>
+									{%- elsif plan_block -%}
+										<span class="text-highlight text-sm font-semibold line-through block" data-plan-show="on" hidden>{%- render 'price', cents: plan_full_value -%}</span>
 									{%- endif -%}
 									<span class="font-heading font-bold text-title text-xl md:text-2xl block"{% if bundle_picker %} id="kit-card-one-price"{% endif %}>{%- render 'price', cents: current_variant.price -%}</span>
 								</div>
 							</div>
-							<div class="h-px bg-border"></div>
-							{%- comment -%}
-								What is in the box as one row (PDP clean brief, 22 Oct): the two
-								items spread across the card with a hairline between them, 13px
-								on screens under 380px. A container query stacks them, centred
-								and without the divider, where even that will not fit, so the
-								row never runs outside the card. A query cannot measure text, so
-								the width it stacks below comes from the two lines' length: a
-								short pair like the English (42 characters, 255px at 13px and
-								281px at 14.5px) stacks below 16rem; a longer pair, like the
-								Arabic as it reads today (63 characters, 439px at 14.5px), below
-								28rem. Both class sets are written out whole for Tailwind.
-							{%- endcomment -%}
-							{%- liquid
-								assign contents_strips = 'sections.product.contents_strips' | t
-								assign contents_tabs = 'sections.product.contents_tabs' | t
-								assign contents_chars = contents_strips.size | plus: contents_tabs.size
-								if contents_chars > 46
-									assign contents_stack = '@max-[28rem]:flex-col @max-[28rem]:gap-y-1'
-									assign contents_divider = '@max-[28rem]:hidden'
-								else
-									assign contents_stack = '@max-[16rem]:flex-col @max-[16rem]:gap-y-1'
-									assign contents_divider = '@max-[16rem]:hidden'
-								endif
-							-%}
-							<div class="@container">
-								<div class="flex items-center justify-around gap-x-3 font-body text-[14.5px] max-[380px]:text-[13px] leading-snug text-main/72 {{ contents_stack }}">
-									<span class="whitespace-nowrap">{{ contents_strips }}</span>
-									<span class="w-px h-4 shrink-0 bg-border {{ contents_divider }}" aria-hidden="true"></span>
-									<span class="whitespace-nowrap">{{ contents_tabs }}</span>
-								</div>
-							</div>
 						{%- endcapture -%}
-						{%- if has_selling_plans -%}
-							<button
-								type="button"
-								class="plan-card relative mb-1.5 flex flex-col gap-3 p-5 rounded-2xl border border-main bg-bg-soft text-left is-selected"
-								data-plan-btn="onetime"
-							>
-								{{ onetime_card }}
-							</button>
-						{%- elsif bundle_picker -%}
+
+						{%- comment -%}
+							── The kit's card, refill plan block ──
+							Under a hairline, 14px either side of it: the label with the
+							switch at the end side, then three points. The switch is a
+							button with role="switch", off on load, and the label is its
+							<label>, so its text toggles it too. What follows the switch
+							is in the markup twice where it differs, marked
+							data-plan-show="off" or "on", and the script shows the one
+							that matches: the struck value above the kit's price, the
+							second point with or without its amount, the plain navy ticks
+							or the orange discs, the line under the button and the sticky
+							bar's offer words and struck value. It also writes the plan's
+							id to the selling_plan field and the pouch's id to the form,
+							from the two data attributes here.
+							No amount is typed: the "then" amount and the saving come from
+							the refill product's plan (see the top of this file). `t`
+							escapes what it interpolates, so each <bdi> amount and the
+							bold saving go in after it; neither breaks inside itself.
+						{%- endcomment -%}
+						{%- capture kit_plan_block -%}
+							{%- if plan_block -%}
+								{%- capture plan_ticks -%}
+									<span class="shrink-0 mt-0.75" data-plan-show="off">{%- render 'icon-tick', tone: 'main', classes: 'block size-3.5' -%}</span>
+									<span class="shrink-0 mt-0.75" data-plan-show="on" hidden>{%- render 'icon-tick', variant: 'circle', tone: 'highlight', classes: 'block size-3.5' -%}</span>
+								{%- endcapture -%}
+								{%- capture plan_saving_html -%}<span class="font-bold text-highlight whitespace-nowrap">{{ 'products.kit_page.plan_percent_off' | t: percent: plan_percent }}</span>{%- endcapture -%}
+								{%- capture plan_amount_html -%}<span class="font-bold text-title whitespace-nowrap"><bdi>{%- render 'price', cents: plan_then -%}</bdi></span>{%- endcapture -%}
+								<div class="border-t border-border pt-3.5" data-plan-block>
+									<div class="flex items-center justify-between gap-4">
+										<label for="kit-plan-switch" id="kit-plan-label" class="font-heading font-bold text-title text-base leading-tight cursor-pointer">{{ 'products.kit_page.plan_label' | t }}</label>
+										<button
+											type="button"
+											role="switch"
+											aria-checked="false"
+											aria-labelledby="kit-plan-label"
+											id="kit-plan-switch"
+											class="group/switch relative shrink-0 w-11.5 h-7 rounded-full bg-main/60 aria-checked:bg-highlight cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-main"
+											data-plan-switch
+											data-selling-plan-id="{{ kit_plan.id }}"
+											data-plan-pouch-id="{{ pouch_variant.id }}"
+										>
+											<span class="absolute top-0.75 start-0.75 size-5.5 rounded-full bg-white transition-[inset-inline-start] duration-150 motion-reduce:transition-none group-aria-checked/switch:start-5.25" aria-hidden="true"></span>
+										</button>
+									</div>
+									{%- comment -%} The second point types "60 pairs" and "2 months" in its strings: they change together with the plans in Seal. {%- endcomment -%}
+									<ul class="mt-2.5 flex flex-col gap-1.5 text-sm text-copy">
+										<li class="flex items-start gap-2">
+											{{ plan_ticks }}
+											<span class="[&_strong]:font-bold [&_strong]:text-title">{{ 'products.kit_page.plan_point_pouch_html' | t }}</span>
+										</li>
+										<li class="flex items-start gap-2">
+											{{ plan_ticks }}
+											<span data-plan-show="off">{{ 'products.kit_page.plan_point_refills' | t: saving: '__SAVING__' | replace: '__SAVING__', plan_saving_html }}</span>
+											<span data-plan-show="on" hidden>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</span>
+										</li>
+										<li class="flex items-start gap-2">
+											{{ plan_ticks }}
+											<span>{{ 'products.kit_page.plan_point_flexible' | t }}</span>
+										</li>
+									</ul>
+								</div>
+							{%- endif -%}
+						{%- endcapture -%}
+
+						{%- if bundle_picker -%}
 							{%- comment -%}
 								── 1 kit / 3 kits (Theme settings > Offers; design approved 21 Oct) ──
-								The price card and a second card under it, each a <label> around
-								a visually hidden native radio that IS the form's quantity field:
+								The kit's card and a second card under it, each around a
+								visually hidden native radio that IS the form's quantity field:
 								the checked one is what Add to cart submits, arrow keys move the
 								choice, and the card's has-checked utilities draw the navy edge on
 								the checked card. The script shows the button label and the sticky
@@ -396,23 +432,34 @@
 								Nothing reaches the cart until the button is pressed. One value
 								message per card, the strike-through; amounts sit in <bdi>, and
 								`t` escapes what it interpolates, so they go in after it.
-								PDP clean brief (22 Oct): the cards sit 32px apart and the last
-								card sits 32px above the button (its 12px margin plus the form's
-								20px gap).
 								Family pack (13 Nov): with it on, a third card follows, 4 kits,
 								from the same snippet as card 2 (snippets/kit-pack-card), and
-								takes the last card's margin and the "Best value" pill.
+								carries the "Best value" pill.
 								3-kit offer (20 Nov): card 2 is 3 kits, buy 2, get 1 free, and
 								its pill says so. The single kit is checked on load, so the page
 								opens on the price the ads quote.
+								Where the pills sit (brief of 27 Dec): under the card's name, in
+								the flow, with the cards 12px apart and the form's 20px gap above
+								the button. While the launch offer runs its orange line has that
+								place, so each pill hangs on its card's bottom edge instead, the
+								cards sit 32px apart and the last one keeps 12px under it (PDP
+								clean brief, 22 Oct).
 							{%- endcomment -%}
+							{%- liquid
+								assign pill_place = 'flow'
+								assign picker_gap = 'gap-3'
+								if gift_variant
+									assign pill_place = 'edge'
+									assign picker_gap = 'gap-8'
+								endif
+							-%}
 							{%- capture kit_price_html -%}<bdi>{%- render 'price', cents: current_variant.price -%}</bdi>{%- endcapture -%}
 							{%- capture bundle_price_html -%}<bdi>{%- render 'price', cents: bundle_price -%}</bdi>{%- endcapture -%}
 							{%- capture bundle_gift_html -%}<bdi>{%- render 'price', cents: bundle_gift_value -%}</bdi>{%- endcapture -%}
 							<div
 								role="radiogroup"
 								aria-label="{{ 'products.kit_page.picker_group_label' | t | escape }}"
-								class="flex flex-col gap-8"
+								class="flex flex-col {{ picker_gap }}"
 								data-bundle-picker
 								data-i18n-sticky-one="{{ product_name | escape_once }}"
 								data-i18n-sticky-three="{{ 'products.kit_page.sticky_three_kits' | t | escape_once }}"
@@ -423,36 +470,56 @@
 								{%- comment -%}
 									The checked card's edge: the navy border plus a 1px ring, so the
 									box never moves, on a white ground; the other card keeps its
-									hairline. Keyboard focus on the input draws the focus ring on the
-									card. Utilities, because the card's own border and shadow
+									hairline. Keyboard focus on the card's radio draws the focus ring
+									on the card (on its radio alone: the plan's switch has a ring of
+									its own). Utilities, because the card's own border and shadow
 									utilities would outrank a component rule.
-								{%- endcomment -%}
-								{%- assign kit_card_classes = 'relative flex flex-col gap-3 p-5 rounded-2xl border border-border bg-bg-soft shadow-sm cursor-pointer transition-[border-color,box-shadow,background-color] duration-200 motion-reduce:transition-none has-checked:border-main has-checked:ring-1 has-checked:ring-main has-checked:bg-bg has-focus-visible:outline-2 has-focus-visible:outline-offset-3 has-focus-visible:outline-main' -%}
-								<label class="{{ kit_card_classes }}" data-kit-card>
-									<input type="radio" name="quantity" value="1" class="sr-only" checked data-bundle-option aria-labelledby="kit-card-one-title kit-card-one-price"{% if gift_variant %} aria-describedby="kit-card-one-line"{% endif %}>
-									{{ onetime_card }}
-								</label>
-								{%- comment -%}
-									The pack cards, each rendered by snippets/kit-pack-card from
-									amounts worked out here. The last card keeps 12px under it:
-									card 2 on its own, the family pack when it is on. Card 2
-									carries its offer as its pill, the family pack "Best value".
-									`t` escapes what it interpolates, so each <bdi> amount goes
-									into its line after it; without the launch offer's gift the
-									line and the struck value stay blank and are left out.
+									The kit's card is a wrapper, because the plan's switch is a
+									button and cannot sit inside a <label>: its top part is the
+									label (radio, name, price), stretched over the card's padding so
+									the whole of it picks the card, and the plan block follows under
+									the hairline. The pack cards are labels themselves.
 								{%- endcomment -%}
 								{%- liquid
-									assign last_card_classes = kit_card_classes | append: ' mb-3'
+									assign kit_card_classes = 'relative flex flex-col p-5 rounded-2xl border border-border bg-bg-soft shadow-sm transition-[border-color,box-shadow,background-color] duration-200 motion-reduce:transition-none has-checked:border-main has-checked:ring-1 has-checked:ring-main has-checked:bg-bg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 has-[input:focus-visible]:outline-main'
+									assign kit_label_classes = 'block cursor-pointer -m-5 p-5'
+									if plan_block
+										assign kit_label_classes = 'block cursor-pointer -mx-5 -mt-5 px-5 pt-5 pb-3.5'
+									endif
+								-%}
+								<div class="{{ kit_card_classes }}" data-kit-card>
+									<label class="{{ kit_label_classes }}">
+										<input type="radio" name="quantity" value="1" class="sr-only" checked data-bundle-option aria-labelledby="kit-card-one-title kit-card-one-price" aria-describedby="kit-card-one-line">
+										{{ kit_card_top }}
+									</label>
+									{{ kit_plan_block }}
+								</div>
+								{%- comment -%}
+									The pack cards, each rendered by snippets/kit-pack-card from
+									amounts worked out here. Card 2 carries its offer as its pill,
+									the family pack "Best value". The struck value is the kits at
+									full price (with their free pouches under the launch offer),
+									and there is always one, as a card only shows with a saving.
+									`t` escapes what it interpolates, so each <bdi> amount goes
+									into its line after it; without the launch offer's gift the
+									line stays blank and is left out.
+								{%- endcomment -%}
+								{%- liquid
+									assign pack_card_classes = kit_card_classes | append: ' cursor-pointer'
+									assign last_card_classes = pack_card_classes
+									if pill_place == 'edge'
+										assign last_card_classes = pack_card_classes | append: ' mb-3'
+									endif
 									assign three_kits_title = 'products.kit_page.three_kits_title' | t
 									assign three_kits_pill = 'products.kit_page.pill_three_kits' | t
 									assign three_card_classes = last_card_classes
 									if family_pack
-										assign three_card_classes = kit_card_classes
+										assign three_card_classes = pack_card_classes
 									endif
 								-%}
 								{%- capture three_kits_line_html -%}{%- if gift_variant -%}{{ 'products.kit_page.three_kits_line' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', bundle_gift_html }}{%- endif -%}{%- endcapture -%}
-								{%- capture bundle_full_html -%}{%- if gift_variant -%}<bdi>{%- render 'price', cents: bundle_full_value -%}</bdi>{%- endif -%}{%- endcapture %}
-								{% render 'kit-pack-card', key: 'three', quantity: 3, checked: false, classes: three_card_classes, title: three_kits_title, line: three_kits_line_html, struck: bundle_full_html, price: bundle_price_html, pill: three_kits_pill %}
+								{%- capture bundle_full_html -%}<bdi>{%- render 'price', cents: bundle_full_value -%}</bdi>{%- endcapture %}
+								{% render 'kit-pack-card', key: 'three', quantity: 3, checked: false, classes: three_card_classes, title: three_kits_title, line: three_kits_line_html, struck: bundle_full_html, price: bundle_price_html, pill: three_kits_pill, pill_place: pill_place %}
 								{%- if family_pack -%}
 									{%- assign best_value_pill = 'products.kit_page.pill_best_value' | t -%}
 									{%- comment -%} On a narrow phone the name wraps: a no-break space keeps its dot with the words before it, and the card evens out the two lines. {%- endcomment -%}
@@ -460,13 +527,17 @@
 									{%- capture family_price_html -%}<bdi>{%- render 'price', cents: family_price -%}</bdi>{%- endcapture -%}
 									{%- capture family_gift_html -%}<bdi>{%- render 'price', cents: family_gift_value -%}</bdi>{%- endcapture -%}
 									{%- capture family_line_html -%}{%- if gift_variant -%}{{ 'products.kit_page.family_line' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', family_gift_html }}{%- endif -%}{%- endcapture -%}
-									{%- capture family_full_html -%}{%- if gift_variant -%}<bdi>{%- render 'price', cents: family_full_value -%}</bdi>{%- endif -%}{%- endcapture %}
-									{% render 'kit-pack-card', key: 'family', quantity: 4, checked: false, classes: last_card_classes, title: family_title, balance: true, line: family_line_html, struck: family_full_html, price: family_price_html, pill: best_value_pill %}
+									{%- capture family_full_html -%}<bdi>{%- render 'price', cents: family_full_value -%}</bdi>{%- endcapture %}
+									{% render 'kit-pack-card', key: 'family', quantity: 4, checked: false, classes: last_card_classes, title: family_title, balance: true, line: family_line_html, struck: family_full_html, price: family_price_html, pill: best_value_pill, pill_place: pill_place %}
 								{%- endif %}
 							</div>
 						{%- else -%}
-							<div class="relative mb-1.5 flex flex-col gap-3 p-5 rounded-2xl border border-border bg-bg-soft shadow-sm">
-								{{ onetime_card }}
+							{%- comment -%} Without the picker: the same card as a plain panel, the plan block under its top part when there is a plan. {%- endcomment -%}
+							<div class="relative mb-1.5 p-5 rounded-2xl border border-border bg-bg-soft shadow-sm">
+								<div{% if plan_block %} class="pb-3.5"{% endif %}>
+									{{ kit_card_top }}
+								</div>
+								{{ kit_plan_block }}
 							</div>
 						{%- endif -%}
 
@@ -546,6 +617,20 @@
 						attributes: 'data-add-to-cart',
 						extra_classes: 'disabled:opacity-40 disabled:cursor-not-allowed'
 					-%}
+
+					{%- comment -%}
+						── Refill plan: what is paid today and what comes later ──
+						Shown by the script while the plan's switch is on, 12px under the
+						button (the form's gap less 8px). Today's amount is the kit's price
+						on its plan, the later one two pouches on the refill product's
+						plan: one <bdi> each, put in after `t`. The string types "2
+						months": it changes together with the plans in Seal.
+					{%- endcomment -%}
+					{%- if plan_block -%}
+						{%- capture plan_today_html -%}<bdi>{%- render 'price', cents: plan_today -%}</bdi>{%- endcapture -%}
+						{%- capture plan_then_html -%}<bdi>{%- render 'price', cents: plan_then -%}</bdi>{%- endcapture -%}
+						<p class="-mt-2 text-[13px] leading-snug text-copy text-center" data-plan-show="on" hidden>{{ 'products.kit_page.plan_today_then' | t: today: '__TODAY__', then: '__THEN__' | replace: '__TODAY__', plan_today_html | replace: '__THEN__', plan_then_html }}</p>
+					{%- endif -%}
 
 					{%- comment -%}
 						── Delivery countdown (Theme settings > Delivery countdown) ──
@@ -808,6 +893,9 @@
 	One line of name, offer note and prices, then a full-width button that
 	also carries the free shipping line (Tom, 2026-10-11). The struck value is
 	the kit plus the gift pouch, from the variants, like the card above.
+	With the refill plan the offer note and the struck value (the kit and its
+	free pouch) are for a kit on the plan: both carry data-plan-show="on" and
+	the script shows them while the plan's switch is on.
 {%- endcomment -%}
 <div
 	class="fixed bottom-0 inset-x-0 z-40 bg-secondary px-4 py-2 flex flex-col gap-2 lg:hidden translate-y-full transition-transform duration-300"
@@ -817,14 +905,20 @@
 	<div class="flex items-baseline justify-between gap-3">
 		<p class="min-w-0 truncate">
 			<span class="font-heading font-semibold text-main text-sm"{% if bundle_picker %} data-sticky-name{% endif %}>{{ section.settings.hero_heading | default: product.title }}</span>
-			{%- if section.settings.offer_enabled and section.settings.sticky_offer_text != blank -%}
-				<span class="text-xs font-bold text-highlight ms-1"{% if bundle_picker %} data-sticky-offer{% endif %}>{{ section.settings.sticky_offer_text }}</span>
+			{%- if section.settings.sticky_offer_text != blank -%}
+				{%- if section.settings.offer_enabled -%}
+					<span class="text-xs font-bold text-highlight ms-1"{% if bundle_picker %} data-sticky-offer{% endif %}>{{ section.settings.sticky_offer_text }}</span>
+				{%- elsif plan_block -%}
+					<span class="text-xs font-bold text-highlight ms-1" data-plan-show="on" hidden>{{ section.settings.sticky_offer_text }}</span>
+				{%- endif -%}
 			{%- endif -%}
 		</p>
 		<p class="shrink-0 flex items-baseline gap-1.5">
 			{%- if gift_variant -%}
 				{%- assign sticky_bundle_value = current_variant.price | plus: gift_variant.price -%}
 				<span class="text-base font-semibold text-highlight line-through"{% if bundle_picker %} data-sticky-struck{% endif %}>{%- render 'price', cents: sticky_bundle_value -%}</span>
+			{%- elsif plan_block -%}
+				<span class="text-base font-semibold text-highlight line-through" data-plan-show="on" hidden>{%- render 'price', cents: plan_full_value -%}</span>
 			{%- endif -%}
 			{%- if bundle_picker -%}
 				{%- comment -%} One price per quantity (the family pack's too while its card shows), the script shows the picked one (1 kit on load): never retyped. {%- endcomment -%}
@@ -990,35 +1084,6 @@
 		}
 	}
 
-	/* ── Selling plan toggle ── */
-	var planBtns = section.querySelectorAll('[data-plan-btn]');
-	var subscribeBtn = section.querySelector('[data-plan-btn="subscribe"]');
-
-	function setPlan(type) {
-		planBtns.forEach(function (b) {
-			var isThis = b.getAttribute('data-plan-btn') === type;
-			if (isThis) {
-				b.classList.add('is-selected');
-			} else {
-				b.classList.remove('is-selected');
-			}
-		});
-
-		if (sellingPlanInput) {
-			if (type === 'subscribe' && subscribeBtn) {
-				sellingPlanInput.value = subscribeBtn.getAttribute('data-selling-plan-id') || '';
-			} else {
-				sellingPlanInput.value = '';
-			}
-		}
-	}
-
-	planBtns.forEach(function (btn) {
-		btn.addEventListener('click', function () {
-			setPlan(btn.getAttribute('data-plan-btn'));
-		});
-	});
-
 	/* ── Product FAQ accordion ── */
 	var faqToggles = section.querySelectorAll('[data-faq-toggle]');
 	faqToggles.forEach(function (btn) {
@@ -1078,6 +1143,43 @@
 		if (typeof window.clarity === 'function') window.clarity('set', key, value);
 	}
 
+	var picker = section.querySelector('[data-bundle-picker]');
+	var form = addBtn ? addBtn.closest('form') : null;
+
+	/* ── Refill plan switch (brief of 27 Dec 2026) ──
+	   The switch in the kit's card is a button with role="switch", and its
+	   aria-checked is the one place the choice is kept. applyPlan writes it
+	   to everything that follows: the parts of the page marked
+	   data-plan-show (the struck value, the second point's amount, the
+	   ticks, the line under the button, the sticky bar's offer words and
+	   struck value), the selling_plan field, and the pouch's variant id on
+	   the form, which the cart drawer adds with the kit (the pouch is only
+	   free once it is in the cart). The plan is for one kit: turning the
+	   switch on picks the 1 kit card, and picking a pack turns it off. */
+	var planSwitch = form ? section.querySelector('[data-plan-switch]') : null;
+
+	function planOn() {
+		return !!planSwitch && planSwitch.getAttribute('aria-checked') === 'true';
+	}
+
+	function applyPlan() {
+		if (!planSwitch) return;
+		var on = planOn();
+		function showFor(el) { el.hidden = (el.getAttribute('data-plan-show') === 'on') !== on; }
+		section.querySelectorAll('[data-plan-show]').forEach(showFor);
+		if (stickyBar) stickyBar.querySelectorAll('[data-plan-show]').forEach(showFor);
+		if (sellingPlanInput) sellingPlanInput.value = on ? planSwitch.getAttribute('data-selling-plan-id') : '';
+		if (on) form.setAttribute('data-gift-variant-id', planSwitch.getAttribute('data-plan-pouch-id'));
+		else form.removeAttribute('data-gift-variant-id');
+	}
+
+	function switchPlan(on) {
+		if (!planSwitch || planOn() === on) return;
+		planSwitch.setAttribute('aria-checked', on ? 'true' : 'false');
+		applyPlan();
+		clarity('refill_plan', on ? 'on' : 'off');
+	}
+
 	/* ── 1 kit / 3 kits / family pack cards ──
 	   The radios are the form's quantity field (1, 3, and 4 while the
 	   family pack card shows), so the choice reaches the cart without this
@@ -1089,8 +1191,6 @@
 	   attribute `_aira_bundle` (3 or 4, the kits the card adds) once a pack
 	   add has gone through. The drawer restores the button's markup from
 	   what it finds at submit, so the labels survive an add. */
-	var picker = section.querySelector('[data-bundle-picker]');
-	var form = addBtn ? addBtn.closest('form') : null;
 	if (picker && form) {
 		var pickerI18n = picker.dataset;
 		var stickyNames = { 1: pickerI18n.i18nStickyOne, 3: pickerI18n.i18nStickyThree, 4: pickerI18n.i18nStickyFour };
@@ -1108,6 +1208,9 @@
 			var qty = pickedQty();
 			var pack = qty > 1;
 			var key = String(qty);
+			/* A pack and the plan never go together: here, and when a browser
+			   restores a picked pack on a return or a reload. */
+			if (pack) switchPlan(false);
 			/* The button's labels are read each time: the drawer rebuilds the
 			   button's markup after an add, and "Sold out" has none. */
 			function showPicked(el) { el.hidden = el.getAttribute('data-pick-qty') !== key; }
@@ -1133,6 +1236,28 @@
 		applyPick();
 		/* Before the drawer's own submit handler (it listens on the document). */
 		form.addEventListener('submit', function () { clarity('bundle_picker', String(pickedQty())); });
+	}
+
+	if (planSwitch) {
+		/* The label is the switch's <label>, so a click on its text lands here too. */
+		planSwitch.addEventListener('click', function () {
+			var on = !planOn();
+			var one = on && picker ? picker.querySelector('[data-bundle-option][value="1"]') : null;
+			if (one && !one.checked) {
+				one.checked = true;
+				/* A scripted pick fires no change: tell the picker. */
+				one.dispatchEvent(new Event('change', { bubbles: true }));
+			}
+			switchPlan(on);
+		});
+		/* The same moments as the picker, and after it: a browser can bring
+		   back an old value in the selling_plan field on a return or a reload,
+		   so the field and the form are written again from the switch's real
+		   state. */
+		window.addEventListener('pageshow', applyPlan);
+		form.addEventListener('aira:add-settled', applyPlan);
+		applyPlan();
+		form.addEventListener('submit', function () { clarity('kit_plan', planOn() ? 'on' : 'off'); });
 	}
 
 	/* ── Delivery countdown ──
@@ -1424,41 +1549,6 @@
 		},
 		{
 			"type": "header",
-			"content": "Plan selector"
-		},
-		{
-			"type": "text",
-			"id": "plan_title",
-			"label": "Plan card title",
-			"default": "The aira kit + monthly refills"
-		},
-		{
-			"type": "text",
-			"id": "plan_badge",
-			"label": "Plan card badge",
-			"default": "Best value"
-		},
-		{
-			"type": "text",
-			"id": "plan_save_text",
-			"label": "Save text (preview, no selling plan)",
-			"default": "Save 20% on refills",
-			"info": "Shown when no selling plans are configured. Overridden by real data."
-		},
-		{
-			"type": "text",
-			"id": "plan_compare_price",
-			"label": "Compare price (preview)",
-			"info": "Strikethrough price when no selling plans. E.g. $85.00"
-		},
-		{
-			"type": "text",
-			"id": "plan_price",
-			"label": "Plan price (preview)",
-			"info": "Displayed price when no selling plans. E.g. $68.00"
-		},
-		{
-			"type": "header",
 			"content": "Launch offer"
 		},
 		{
@@ -1466,7 +1556,7 @@
 			"id": "offer_enabled",
 			"label": "Offer is running",
 			"default": true,
-			"info": "Hides the note and stops the free gift being added to the cart when unticked."
+			"info": "Shows the offer note, the kit card's gift line and the mobile bar's offer words. The cart adds a free pouch only with a kit on the refill plan, so ticking this brings the words back, not the pouch. The plan's switch in the kit's card only shows while this is unticked."
 		},
 		{
 			"type": "checkbox",
@@ -1508,7 +1598,7 @@
 			"id": "sticky_offer_text",
 			"label": "Mobile bar offer text",
 			"default": "+ free refill pouch",
-			"info": "Shown after the product name in the sticky mobile bar while the offer runs. Keep it to three words."
+			"info": "Shown after the product name in the sticky mobile bar while the offer runs, and for a kit on the refill plan while the plan's switch is on. Keep it to three words."
 		},
 		{
 			"type": "product",
@@ -1521,7 +1611,7 @@
 			"id": "gift_variant_title",
 			"label": "Free gift variant",
 			"default": "30",
-			"info": "Variant title to add, e.g. 30. Falls back to the first available variant."
+			"info": "Variant title to add, e.g. 30. Falls back to the first available variant. The refill plan's free pouch is picked the same way, from the refill product."
 		},
 		{
 			"type": "header",
@@ -1570,18 +1660,6 @@
 					"id": "link",
 					"label": "Link URL",
 					"info": "Optional. Makes the badge clickable."
-				}
-			]
-		},
-		{
-			"type": "plan_perk",
-			"name": "Plan perk",
-			"settings": [
-				{
-					"type": "text",
-					"id": "text",
-					"label": "Perk text",
-					"default": "30 tab pairs"
 				}
 			]
 		},

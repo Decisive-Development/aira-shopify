@@ -36,30 +36,6 @@
             "link": ""
           }
         },
-        "perk_1": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "The full kit, everything listed below"
-          }
-        },
-        "perk_2": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "30 fresh tab pairs delivered every 30 days"
-          }
-        },
-        "perk_3": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "20% off every delivery"
-          }
-        },
-        "perk_4": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "Pause, skip, or cancel anytime"
-          }
-        },
         "info_2": {
           "type": "product_faq",
           "settings": {
@@ -89,10 +65,6 @@
         "trust_1",
         "trust_2",
         "trust_3",
-        "perk_1",
-        "perk_2",
-        "perk_3",
-        "perk_4",
         "info_2",
         "info_3",
         "info_4"
@@ -108,12 +80,7 @@
         "review_image": "shopify://shop_images/review-matthew-kit.jpg",
         "review_verified": true,
         "pretitle_badge": "30-night guarantee",
-        "plan_title": "The aira kit + monthly refills",
-        "plan_badge": "Best value",
-        "plan_save_text": "Save 20% on refills",
-        "plan_compare_price": "",
-        "plan_price": "",
-        "offer_enabled": true,
+        "offer_enabled": false,
         "offer_box": false,
         "offer_eyebrow": "LAUNCH OFFER",
         "offer_headline": "Free refill pouch in every kit.\n60 pairs for the price of 30.",

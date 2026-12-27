@@ -91,6 +91,7 @@
       "add_four_to_cart": "Add 4 kits to cart · {{ price }}",
       "add_three_to_cart": "Add 3 kits to cart · {{ price }}",
       "add_to_cart_price": "Add to cart · {{ price }}",
+      "card_pairs_line": "30 pairs of tabs in the box",
       "countdown_by": "Order by {{ time }} {{ day }} for delivery by {{ date }}",
       "countdown_left": "left to order for delivery by {{ date }}",
       "countdown_min": "min",
@@ -103,6 +104,13 @@
       "picker_group_label": "Choose your kit",
       "pill_best_value": "Best value",
       "pill_three_kits": "Buy 2, get 1 free",
+      "plan_label": "Refill plan: first pouch free",
+      "plan_percent_off": "{{ percent }}% off",
+      "plan_point_flexible": "Skip, pause or cancel anytime",
+      "plan_point_pouch_html": "<strong>Free refill pouch</strong> today",
+      "plan_point_refills": "60 pairs every 2 months, {{ saving }}",
+      "plan_point_refills_amount": "60 pairs every 2 months for {{ amount }}, {{ saving }}",
+      "plan_today_then": "{{ today }} today. Then {{ then }} every 2 months.",
       "sale_offer_block": "Cyber Monday, last-chance offers",
       "sticky_four_kits": "4 kits",
       "sticky_three_kits": "3 kits",
@@ -313,14 +321,11 @@
       "last_updated": "Last updated: {{ date }}"
     },
     "product": {
-      "contents_strips": "4 sizes (L1 to L4)",
-      "contents_tabs": "30 pairs of tabs per kit",
       "faq_fall_off_answer": "No. The tabs use 3M medical-grade adhesive, made to stay on skin for days, not hours. And the magnetic strip clips onto the tabs instead of pulling on your skin, so nothing works it loose while you toss and turn. Fresh tabs each night, full strength every night.",
       "faq_fall_off_question": "Does it fall off during sleep?",
       "faq_snoring_answer": "If your snoring starts with a blocked nose, it can. When your nose is properly open, your body defaults to nasal breathing instead of mouth breathing, and it's the mouth breathing that causes the soft-tissue vibration behind most snoring.",
       "faq_snoring_question": "Will it help with my snoring?",
-      "onetime_gift_line": "+ Free refill pouch, worth {{ amount }}",
-      "save_on_refills": "Save {{ amount }} on refills"
+      "onetime_gift_line": "+ Free refill pouch, worth {{ amount }}"
     },
     "product_refill": {
       "biggest_saving": "· Biggest saving",
