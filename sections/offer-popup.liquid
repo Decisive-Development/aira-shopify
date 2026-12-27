@@ -57,9 +57,12 @@
 {%- endcomment -%}
 
 {%- liquid
-	# One source for the kit's handle: the page check, the cart check below and
-	# the script's live cart check all read it, so they cannot drift apart.
-	assign kit_handle = 'aira-kit'
+	# One source for the kit: the product in Theme settings > Offers, blank on
+	# the live theme, where it is the product with the handle below. The page
+	# check, the cart check below and the script's live cart check all read
+	# its handle, so they cannot drift apart.
+	assign kit_product = settings.kit_product | default: all_products['aira-kit']
+	assign kit_handle = kit_product.handle
 	assign popup_page = ''
 	if template.name == 'index'
 		assign popup_page = 'index'
@@ -84,7 +87,6 @@
 
 {%- if popup_on -%}
 	{%- liquid
-		assign kit_product = all_products[kit_handle]
 		assign kit_in_cart = false
 		for item in cart.items
 			if item.product.handle == kit_handle
@@ -113,28 +115,6 @@
 		assign ask_rows = false
 		if section.settings.popup_ask_for or section.settings.popup_ask_who
 			assign ask_rows = true
-		endif
-
-		# The homepage's hidden kit form needs the free pouch's variant for the
-		# drawer to send the pouch along. The buy box resolves it from its own
-		# section settings (sections/product.liquid, "Launch offer"); those are
-		# not readable from here, so this mirrors its defaults: the refill
-		# product's 30-pair variant, else its first available one. When the
-		# launch offer ends, untick it there and clear this too.
-		assign gift_variant = nil
-		if popup_page == 'index'
-			assign gift_product = all_products['aira-refill-tabs']
-			if gift_product != blank
-				for v in gift_product.variants
-					if v.title == '30'
-						assign gift_variant = v
-						break
-					endif
-				endfor
-				if gift_variant == nil
-					assign gift_variant = gift_product.first_available_variant
-				endif
-			endif
 		endif
 	-%}
 
@@ -359,8 +339,10 @@
 			sits outside the dialog because the success block lives inside the
 			signup form and forms cannot nest. No button: the script calls
 			requestSubmit(), which fires the submit event the drawer intercepts.
+			It adds the kit alone, bought once: the launch offer's free pouch
+			ended with the brief of 27 Dec 2026.
 		{%- endcomment -%}
-		<form action="{{ routes.cart_add_url }}" method="post" hidden data-popup-kit-form{% if gift_variant %} data-gift-variant-id="{{ gift_variant.id }}"{% endif %}>
+		<form action="{{ routes.cart_add_url }}" method="post" hidden data-popup-kit-form>
 			<input type="hidden" name="id" value="{{ kit_product.selected_or_first_available_variant.id }}">
 			<input type="hidden" name="quantity" value="1">
 		</form>
