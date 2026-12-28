@@ -98,6 +98,12 @@
 			assign plan_percent = pouch_variant.price | minus: refill_plan_allocation.price | times: 100.0 | divided_by: pouch_variant.price | round
 			# The kit card's struck value with the switch on: the kit and its free pouch.
 			assign plan_full_value = current_variant.price | plus: pouch_variant.price
+			# What one use costs on the plan: the later price over the pairs an
+			# order holds, a pair being a use. The 60 is typed, as it is in the
+			# plan's strings ("60 pairs every 2 months"): they change together
+			# with the plans in Seal.
+			assign plan_pairs = 60
+			assign plan_use = plan_then | times: 1.0 | divided_by: plan_pairs | round
 		endif
 	endif
 
@@ -365,33 +371,29 @@
 						{%- comment -%}
 							── The kit's card, refill plan block ──
 							Under a hairline, 14px either side of it: the label with the
-							switch at the end side, then three points. The switch is a
-							button with role="switch", off on load, and the label is its
+							switch at the end side, then four bullet points. The switch is
+							a button with role="switch", off on load, and the label is its
 							<label>, so its text toggles it too. Turning the switch moves
 							nothing on the page (update 2 of the brief, 28 Dec 2026): the
 							points read the same either way, and what follows the switch
-							keeps its box. The ticks are in the markup twice, the plain
-							navy one marked data-plan-show="off" and the orange disc "on",
-							in the same box, and the script shows the one that matches, as
-							it does the sticky bar's offer words and struck value. The
-							struck value above the kit's price is marked data-plan-slot
-							and only turns visible. The script also writes the plan's id
-							to the selling_plan field and the pouch's id to the form, from
-							the two data attributes here.
-							No amount is typed: the "then" amount and the saving come from
-							the two plans (see the top of this file). `t` escapes what it
-							interpolates, so the <bdi> amount and the bold saving go in
-							after it; neither breaks inside itself.
+							keeps its box. With the switch off the points are faint, at
+							70% (Tom, 28 Dec 2026): the list reads the switch's
+							aria-checked through the block's group, so no script is in it.
+							The struck value above the kit's price is marked
+							data-plan-slot and only turns visible. The script also writes
+							the plan's id to the selling_plan field and the pouch's id to
+							the form, from the two data attributes here.
+							No amount is typed: the "then" amount, the saving and the cost
+							of one use come from the two plans (see the top of this file).
+							`t` escapes what it interpolates, so the <bdi> amounts and the
+							bold saving go in after it; none breaks inside itself.
 						{%- endcomment -%}
 						{%- capture kit_plan_block -%}
 							{%- if plan_block -%}
-								{%- capture plan_ticks -%}
-									<span class="shrink-0 mt-0.75" data-plan-show="off">{%- render 'icon-tick', tone: 'main', classes: 'block size-3.5' -%}</span>
-									<span class="shrink-0 mt-0.75" data-plan-show="on" hidden>{%- render 'icon-tick', variant: 'circle', tone: 'highlight', classes: 'block size-3.5' -%}</span>
-								{%- endcapture -%}
 								{%- capture plan_saving_html -%}<span class="font-bold text-highlight whitespace-nowrap">{{ 'products.kit_page.plan_percent_off' | t: percent: plan_percent }}</span>{%- endcapture -%}
 								{%- capture plan_amount_html -%}<span class="font-bold text-title whitespace-nowrap"><bdi>{%- render 'price', cents: plan_then -%}</bdi></span>{%- endcapture -%}
-								<div class="border-t border-border pt-3.5" data-plan-block>
+								{%- capture plan_use_html -%}<span class="font-bold text-title whitespace-nowrap"><bdi>{%- render 'price', cents: plan_use -%}</bdi></span>{%- endcapture -%}
+								<div class="group/plan border-t border-border pt-3.5" data-plan-block>
 									<div class="flex items-center justify-between gap-4">
 										<label for="kit-plan-switch" id="kit-plan-label" class="font-heading font-bold text-title text-base leading-tight cursor-pointer">{{ 'products.kit_page.plan_label' | t }}</label>
 										<button
@@ -408,20 +410,12 @@
 											<span class="absolute top-0.75 start-0.75 size-5.5 rounded-full bg-white transition-[inset-inline-start] duration-150 motion-reduce:transition-none group-aria-checked/switch:start-5.25" aria-hidden="true"></span>
 										</button>
 									</div>
-									{%- comment -%} The second point types "60 pairs" and "2 months" in its string: they change together with the plans in Seal. {%- endcomment -%}
-									<ul class="mt-2.5 flex flex-col gap-1.5 text-sm text-copy">
-										<li class="flex items-start gap-2">
-											{{ plan_ticks }}
-											<span class="[&_strong]:font-bold [&_strong]:text-title">{{ 'products.kit_page.plan_point_pouch_html' | t }}</span>
-										</li>
-										<li class="flex items-start gap-2">
-											{{ plan_ticks }}
-											<span>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</span>
-										</li>
-										<li class="flex items-start gap-2">
-											{{ plan_ticks }}
-											<span>{{ 'products.kit_page.plan_point_flexible' | t }}</span>
-										</li>
+									{%- comment -%} The second point types "60 pairs" and "2 months" in its string, and the third is worked out over the same 60 pairs: they change together with the plans in Seal. {%- endcomment -%}
+									<ul class="mt-2.5 list-disc ps-5 flex flex-col gap-1.5 text-sm text-copy opacity-70 transition-opacity duration-150 motion-reduce:transition-none group-has-aria-checked/plan:opacity-100">
+										<li class="[&_strong]:font-bold [&_strong]:text-title">{{ 'products.kit_page.plan_point_pouch_html' | t }}</li>
+										<li>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</li>
+										<li>{{ 'products.kit_page.plan_point_per_use' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', plan_use_html }}</li>
+										<li>{{ 'products.kit_page.plan_point_flexible' | t }}</li>
 									</ul>
 								</div>
 							{%- endif -%}
@@ -1145,8 +1139,8 @@
 	   The switch in the kit's card is a button with role="switch", and its
 	   aria-checked is the one place the choice is kept. applyPlan writes it
 	   to everything that follows, and none of it moves the page: the parts
-	   marked data-plan-show, which swap in place (the ticks, the sticky
-	   bar's offer words and struck value), the struck value in the kit's
+	   marked data-plan-show, which swap in place (the sticky bar's offer
+	   words and struck value), the struck value in the kit's
 	   card, marked data-plan-slot, which keeps its place and only turns
 	   visible, the selling_plan field, and the pouch's variant id on the
 	   form, which the cart drawer adds with the kit (the pouch is only free
