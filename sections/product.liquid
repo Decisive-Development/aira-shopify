@@ -55,14 +55,17 @@
 	endif
 
 	comment
-		The refill plan's figures, none typed. The kit's own plan only starts
-		the plan: after the first order the app swaps the kit for pouches, so
-		nothing is read from it but its id and today's price. What comes later
-		is the pouch's price on the refill product's first plan, times the
-		pouches one delivery holds, and the saving is worked out from that
-		price against the pouch's own, as a whole percentage. Without both
-		allocations, or with a plan that saves nothing, there is no plan block
-		and the page is the two cards.
+		The refill plan's figures, none typed. The kit's own plan starts the
+		plan: after the first order the app swaps the kit for pouches. What
+		comes later is the price that plan holds for every order after the
+		first, its last price adjustment on the kit's variant, which is the
+		amount checkout prints for the repeat charge (update 2 of the brief,
+		28 Dec 2026). A plan with one price for every order has no such
+		amount, so the page falls back to the pouch's price on the refill
+		product's first plan, times the pouches one delivery holds. The saving
+		is worked out from the pouch's plan price against the pouch's own, as
+		a whole percentage. Without both allocations, or with a plan that
+		saves nothing, there is no plan block and the page is the two cards.
 	endcomment
 	assign plan_block = false
 	if plan_wanted and pouch_variant
@@ -87,8 +90,10 @@
 			# The pouches one plan delivery holds. The plan in Seal and the page's
 			# strings ("60 pairs every 2 months") say two: they change together.
 			assign plan_pouches = 2
-			assign plan_today = kit_plan_allocation.price
 			assign plan_then = refill_plan_allocation.price | times: plan_pouches
+			if kit_plan_allocation.price_adjustments.size > 1
+				assign plan_then = kit_plan_allocation.price_adjustments.last.price
+			endif
 			assign plan_percent = pouch_variant.price | minus: refill_plan_allocation.price | times: 100.0 | divided_by: pouch_variant.price | round
 			# The kit card's struck value with the switch on: the kit and its free pouch.
 			assign plan_full_value = current_variant.price | plus: pouch_variant.price
@@ -323,8 +328,10 @@
 							it states the free pouch and its worth instead, with the struck
 							bundle value above the price, all from the two variants'
 							prices, never typed (Tom, 2026-10-11). With the refill plan the
-							struck value is the kit and its free pouch, and the script
-							shows it while the plan's switch is on.
+							struck value is the kit and its free pouch, in a slot that is
+							always in the layout: invisible and aria-hidden until the
+							plan's switch is on, so the price under it never moves (update
+							2 of the brief, 28 Dec 2026).
 							The ids exist only with the 1 kit / 3 kits cards, where this
 							part is a radio's label: they give the radio a short name (name
 							and price) and a description (the line) instead of the whole
@@ -347,7 +354,7 @@
 										{%- assign bundle_value = current_variant.price | plus: gift_variant.price -%}
 										<span class="text-highlight text-sm font-semibold line-through block">{%- render 'price', cents: bundle_value -%}</span>
 									{%- elsif plan_block -%}
-										<span class="text-highlight text-sm font-semibold line-through block" data-plan-show="on" hidden>{%- render 'price', cents: plan_full_value -%}</span>
+										<span class="text-highlight text-sm font-semibold line-through block invisible" data-plan-slot aria-hidden="true">{%- render 'price', cents: plan_full_value -%}</span>
 									{%- endif -%}
 									<span class="font-heading font-bold text-title text-xl md:text-2xl block"{% if bundle_picker %} id="kit-card-one-price"{% endif %}>{%- render 'price', cents: current_variant.price -%}</span>
 								</div>
@@ -359,19 +366,21 @@
 							Under a hairline, 14px either side of it: the label with the
 							switch at the end side, then three points. The switch is a
 							button with role="switch", off on load, and the label is its
-							<label>, so its text toggles it too. What follows the switch
-							is in the markup twice where it differs, marked
-							data-plan-show="off" or "on", and the script shows the one
-							that matches: the struck value above the kit's price, the
-							second point with or without its amount, the plain navy ticks
-							or the orange discs, the line under the button and the sticky
-							bar's offer words and struck value. It also writes the plan's
-							id to the selling_plan field and the pouch's id to the form,
-							from the two data attributes here.
+							<label>, so its text toggles it too. Turning the switch moves
+							nothing on the page (update 2 of the brief, 28 Dec 2026): the
+							points read the same either way, and what follows the switch
+							keeps its box. The ticks are in the markup twice, the plain
+							navy one marked data-plan-show="off" and the orange disc "on",
+							in the same box, and the script shows the one that matches, as
+							it does the sticky bar's offer words and struck value. The
+							struck value above the kit's price is marked data-plan-slot
+							and only turns visible. The script also writes the plan's id
+							to the selling_plan field and the pouch's id to the form, from
+							the two data attributes here.
 							No amount is typed: the "then" amount and the saving come from
-							the refill product's plan (see the top of this file). `t`
-							escapes what it interpolates, so each <bdi> amount and the
-							bold saving go in after it; neither breaks inside itself.
+							the two plans (see the top of this file). `t` escapes what it
+							interpolates, so the <bdi> amount and the bold saving go in
+							after it; neither breaks inside itself.
 						{%- endcomment -%}
 						{%- capture kit_plan_block -%}
 							{%- if plan_block -%}
@@ -398,7 +407,7 @@
 											<span class="absolute top-0.75 start-0.75 size-5.5 rounded-full bg-white transition-[inset-inline-start] duration-150 motion-reduce:transition-none group-aria-checked/switch:start-5.25" aria-hidden="true"></span>
 										</button>
 									</div>
-									{%- comment -%} The second point types "60 pairs" and "2 months" in its strings: they change together with the plans in Seal. {%- endcomment -%}
+									{%- comment -%} The second point types "60 pairs" and "2 months" in its string: they change together with the plans in Seal. {%- endcomment -%}
 									<ul class="mt-2.5 flex flex-col gap-1.5 text-sm text-copy">
 										<li class="flex items-start gap-2">
 											{{ plan_ticks }}
@@ -406,8 +415,7 @@
 										</li>
 										<li class="flex items-start gap-2">
 											{{ plan_ticks }}
-											<span data-plan-show="off">{{ 'products.kit_page.plan_point_refills' | t: saving: '__SAVING__' | replace: '__SAVING__', plan_saving_html }}</span>
-											<span data-plan-show="on" hidden>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</span>
+											<span>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</span>
 										</li>
 										<li class="flex items-start gap-2">
 											{{ plan_ticks }}
@@ -617,20 +625,6 @@
 						attributes: 'data-add-to-cart',
 						extra_classes: 'disabled:opacity-40 disabled:cursor-not-allowed'
 					-%}
-
-					{%- comment -%}
-						── Refill plan: what is paid today and what comes later ──
-						Shown by the script while the plan's switch is on, 12px under the
-						button (the form's gap less 8px). Today's amount is the kit's price
-						on its plan, the later one two pouches on the refill product's
-						plan: one <bdi> each, put in after `t`. The string types "2
-						months": it changes together with the plans in Seal.
-					{%- endcomment -%}
-					{%- if plan_block -%}
-						{%- capture plan_today_html -%}<bdi>{%- render 'price', cents: plan_today -%}</bdi>{%- endcapture -%}
-						{%- capture plan_then_html -%}<bdi>{%- render 'price', cents: plan_then -%}</bdi>{%- endcapture -%}
-						<p class="-mt-2 text-[13px] leading-snug text-copy text-center" data-plan-show="on" hidden>{{ 'products.kit_page.plan_today_then' | t: today: '__TODAY__', then: '__THEN__' | replace: '__TODAY__', plan_today_html | replace: '__THEN__', plan_then_html }}</p>
-					{%- endif -%}
 
 					{%- comment -%}
 						── Delivery countdown (Theme settings > Delivery countdown) ──
@@ -1149,13 +1143,14 @@
 	/* ── Refill plan switch (brief of 27 Dec 2026) ──
 	   The switch in the kit's card is a button with role="switch", and its
 	   aria-checked is the one place the choice is kept. applyPlan writes it
-	   to everything that follows: the parts of the page marked
-	   data-plan-show (the struck value, the second point's amount, the
-	   ticks, the line under the button, the sticky bar's offer words and
-	   struck value), the selling_plan field, and the pouch's variant id on
-	   the form, which the cart drawer adds with the kit (the pouch is only
-	   free once it is in the cart). The plan is for one kit: turning the
-	   switch on picks the 1 kit card, and picking a pack turns it off. */
+	   to everything that follows, and none of it moves the page: the parts
+	   marked data-plan-show, which swap in place (the ticks, the sticky
+	   bar's offer words and struck value), the struck value in the kit's
+	   card, marked data-plan-slot, which keeps its place and only turns
+	   visible, the selling_plan field, and the pouch's variant id on the
+	   form, which the cart drawer adds with the kit (the pouch is only free
+	   once it is in the cart). The plan is for one kit: turning the switch
+	   on picks the 1 kit card, and picking a pack turns it off. */
 	var planSwitch = form ? section.querySelector('[data-plan-switch]') : null;
 
 	function planOn() {
@@ -1166,7 +1161,14 @@
 		if (!planSwitch) return;
 		var on = planOn();
 		function showFor(el) { el.hidden = (el.getAttribute('data-plan-show') === 'on') !== on; }
+		/* Hidden from the eye and from a screen reader, never from the layout. */
+		function keepFor(el) {
+			el.classList.toggle('invisible', !on);
+			if (on) el.removeAttribute('aria-hidden');
+			else el.setAttribute('aria-hidden', 'true');
+		}
 		section.querySelectorAll('[data-plan-show]').forEach(showFor);
+		section.querySelectorAll('[data-plan-slot]').forEach(keepFor);
 		if (stickyBar) stickyBar.querySelectorAll('[data-plan-show]').forEach(showFor);
 		if (sellingPlanInput) sellingPlanInput.value = on ? planSwitch.getAttribute('data-selling-plan-id') : '';
 		if (on) form.setAttribute('data-gift-variant-id', planSwitch.getAttribute('data-plan-pouch-id'));
