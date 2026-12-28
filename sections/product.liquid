@@ -399,7 +399,7 @@
 							nothing on the page (update 2 of the brief, 28 Dec 2026): the
 							points read the same either way, and what follows the switch
 							keeps its box. With the switch off the points are faint, at
-							70% (Tom, 28 Dec 2026): the list reads the switch's
+							50% (Tom, 28 Dec 2026): the list reads the switch's
 							aria-checked through the block's group, so no script is in it.
 							The struck value above the kit's price is marked
 							data-plan-slot and only turns visible. The script also writes
@@ -433,7 +433,7 @@
 										</button>
 									</div>
 									{%- comment -%} The second point types "60 pairs" and "2 months" in its string, and the third is worked out over the same 60 pairs: they change together with the plans in Seal. {%- endcomment -%}
-									<ul class="mt-2.5 list-disc ps-5 flex flex-col gap-1.5 text-sm text-copy opacity-70 transition-opacity duration-150 motion-reduce:transition-none group-has-aria-checked/plan:opacity-100">
+									<ul class="mt-2.5 list-disc ps-5 flex flex-col gap-1.5 text-sm text-copy opacity-50 transition-opacity duration-150 motion-reduce:transition-none group-has-aria-checked/plan:opacity-100">
 										<li class="[&_strong]:font-bold [&_strong]:text-title">{{ 'products.kit_page.plan_point_pouch_html' | t }}</li>
 										<li>{{ 'products.kit_page.plan_point_refills_amount' | t: amount: '__AMOUNT__', saving: '__SAVING__' | replace: '__AMOUNT__', plan_amount_html | replace: '__SAVING__', plan_saving_html }}</li>
 										<li>{{ 'products.kit_page.plan_point_per_use' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', plan_use_html }}</li>
