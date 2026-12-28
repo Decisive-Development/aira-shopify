@@ -264,7 +264,7 @@
         "type": "number",
         "id": "reviews_rating_count",
         "label": "Review count",
-        "default": 82
+        "default": 820
       },
       {
         "type": "header",
