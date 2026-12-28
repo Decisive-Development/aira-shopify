@@ -70,6 +70,7 @@
 		and the page is the two cards.
 	endcomment
 	assign plan_block = false
+	assign plan_cuts_first = false
 	if plan_wanted and pouch_variant
 		assign kit_plan = product.selling_plan_groups.first.selling_plans.first
 		assign kit_plan_allocation = nil
@@ -104,6 +105,14 @@
 			# with the plans in Seal.
 			assign plan_pairs = 60
 			assign plan_use = plan_then | times: 1.0 | divided_by: plan_pairs | round
+			# What the kit costs today on the plan: the allocation's own price,
+			# the first order's. Where the plan sets it below the kit's price, the
+			# card, the button and the sticky bar print it while the switch is on,
+			# so the page says what the cart will charge.
+			assign plan_first = kit_plan_allocation.price
+			if plan_first < current_variant.price
+				assign plan_cuts_first = true
+			endif
 		endif
 	endif
 
@@ -344,6 +353,19 @@
 							and price) and a description (the line) instead of the whole
 							card.
 						{%- endcomment -%}
+						{%- comment -%}
+							The kit's price, as the card, the button and the sticky bar print
+							it. Where the plan cuts the first order's price it holds both, the
+							plan's marked data-plan-show="on", and the script shows the one
+							that goes with the switch. Neither is typed.
+						{%- endcomment -%}
+						{%- capture kit_price_now -%}
+							{%- if plan_cuts_first -%}
+								<span data-plan-show="off">{%- render 'price', cents: current_variant.price -%}</span><span data-plan-show="on" hidden>{%- render 'price', cents: plan_first -%}</span>
+							{%- else -%}
+								{%- render 'price', cents: current_variant.price -%}
+							{%- endif -%}
+						{%- endcapture -%}
 						{%- capture kit_card_top -%}
 							<div class="flex items-start justify-between gap-4">
 								<div>
@@ -363,7 +385,7 @@
 									{%- elsif plan_block -%}
 										<span class="text-highlight text-sm font-semibold line-through block invisible" data-plan-slot aria-hidden="true">{%- render 'price', cents: plan_full_value -%}</span>
 									{%- endif -%}
-									<span class="font-heading font-bold text-title text-xl md:text-2xl block"{% if bundle_picker %} id="kit-card-one-price"{% endif %}>{%- render 'price', cents: current_variant.price -%}</span>
+									<span class="font-heading font-bold text-title text-xl md:text-2xl block"{% if bundle_picker %} id="kit-card-one-price"{% endif %}>{{ kit_price_now }}</span>
 								</div>
 							</div>
 						{%- endcapture -%}
@@ -456,7 +478,7 @@
 									assign picker_gap = 'gap-8'
 								endif
 							-%}
-							{%- capture kit_price_html -%}<bdi>{%- render 'price', cents: current_variant.price -%}</bdi>{%- endcapture -%}
+							{%- capture kit_price_html -%}<bdi>{{ kit_price_now }}</bdi>{%- endcapture -%}
 							{%- capture bundle_price_html -%}<bdi>{%- render 'price', cents: bundle_price -%}</bdi>{%- endcapture -%}
 							{%- capture bundle_gift_html -%}<bdi>{%- render 'price', cents: bundle_gift_value -%}</bdi>{%- endcapture -%}
 							<div
@@ -911,13 +933,13 @@
 			{%- endif -%}
 			{%- if bundle_picker -%}
 				{%- comment -%} One price per quantity (the family pack's too while its card shows), the script shows the picked one (1 kit on load): never retyped. {%- endcomment -%}
-				<span class="font-heading font-bold text-main text-lg" data-pick-qty="1">{%- render 'price', cents: current_variant.price -%}</span>
+				<span class="font-heading font-bold text-main text-lg" data-pick-qty="1">{{ kit_price_now }}</span>
 				<span class="font-heading font-bold text-main text-lg" data-pick-qty="3" hidden>{%- render 'price', cents: bundle_price -%}</span>
 				{%- if family_pack %}
 				<span class="font-heading font-bold text-main text-lg" data-pick-qty="4" hidden>{%- render 'price', cents: family_price -%}</span>
 				{%- endif -%}
 			{%- else -%}
-				<span class="font-heading font-bold text-main text-lg">{%- render 'price', cents: current_variant.price -%}</span>
+				<span class="font-heading font-bold text-main text-lg">{{ kit_price_now }}</span>
 			{%- endif -%}
 		</p>
 	</div>
