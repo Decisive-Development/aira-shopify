@@ -58,14 +58,16 @@
 		The refill plan's figures, none typed. The kit's own plan starts the
 		plan: after the first order the app swaps the kit for pouches. What
 		comes later is the price that plan holds for every order after the
-		first, its last price adjustment on the kit's variant, which is the
-		amount checkout prints for the repeat charge (update 2 of the brief,
-		28 Dec 2026). A plan with one price for every order has no such
-		amount, so the page falls back to the pouch's price on the refill
-		product's first plan, times the pouches one delivery holds. The saving
-		is worked out from the pouch's plan price against the pouch's own, as
-		a whole percentage. Without both allocations, or with a plan that
-		saves nothing, there is no plan block and the page is the two cards.
+		first, the last price adjustment of the kit variant's allocation,
+		which is the amount checkout prints for the repeat charge (update 1
+		of the brief, 28 Dec 2026). The page never prints a figure checkout
+		would not: nothing stands in for that price. The saving is worked out
+		from the pouch's price on the refill product's first plan against the
+		pouch's own, as a whole percentage.
+		The plan block needs both allocations, a pouch plan that saves
+		something, and a later price on the kit's plan that is below the
+		price of the first order. Without any of them there is no plan block
+		and the page is the two cards.
 	endcomment
 	assign plan_block = false
 	if plan_wanted and pouch_variant
@@ -85,15 +87,14 @@
 				break
 			endif
 		endfor
-		if kit_plan_allocation and refill_plan_allocation and refill_plan_allocation.price < pouch_variant.price
+		# What every order after the first costs. It stays 0 when the plan
+		# holds no price adjustment, which keeps the block off below.
+		assign plan_then = 0
+		if kit_plan_allocation and kit_plan_allocation.price_adjustments.size > 0
+			assign plan_then = kit_plan_allocation.price_adjustments.last.price
+		endif
+		if kit_plan_allocation and refill_plan_allocation and refill_plan_allocation.price < pouch_variant.price and plan_then > 0 and plan_then < kit_plan_allocation.price
 			assign plan_block = true
-			# The pouches one plan delivery holds. The plan in Seal and the page's
-			# strings ("60 pairs every 2 months") say two: they change together.
-			assign plan_pouches = 2
-			assign plan_then = refill_plan_allocation.price | times: plan_pouches
-			if kit_plan_allocation.price_adjustments.size > 1
-				assign plan_then = kit_plan_allocation.price_adjustments.last.price
-			endif
 			assign plan_percent = pouch_variant.price | minus: refill_plan_allocation.price | times: 100.0 | divided_by: pouch_variant.price | round
 			# The kit card's struck value with the switch on: the kit and its free pouch.
 			assign plan_full_value = current_variant.price | plus: pouch_variant.price
