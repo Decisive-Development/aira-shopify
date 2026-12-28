@@ -102,7 +102,7 @@
 				thumbnail row keeps six equal columns whatever the count, so the
 				thumbnails stay the same size as the kit page's.
 			{%- endcomment -%}
-			{%- render 'product-gallery', media: product.images, variant: pouch_variant, max: 6, min_columns: 6 -%}
+			{%- render 'product-gallery', media: product.images, media_ar: product.metafields.custom.gallery_ar.value, variant: pouch_variant, max: 6, min_columns: 6 -%}
 
 			{%- comment -%} ── Right: Product info + form ── {%- endcomment -%}
 			<div class="flex flex-col gap-5">

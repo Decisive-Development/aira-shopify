@@ -231,7 +231,7 @@
 		<div class="grid lg:grid-cols-2 gap-3 lg:gap-14">
 
 			{%- comment -%} ── Left: Media gallery (sticky on desktop) ── {%- endcomment -%}
-			{%- render 'product-gallery', media: product.media, badge: section.settings.image_badge -%}
+			{%- render 'product-gallery', media: product.media, media_ar: product.metafields.custom.gallery_ar.value, badge: section.settings.image_badge -%}
 
 			{%- comment -%}
 				── Right: Product info + form ──
