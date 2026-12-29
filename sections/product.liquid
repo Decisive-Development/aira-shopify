@@ -395,7 +395,10 @@
 							Under a hairline, 14px either side of it: the label with the
 							switch at the end side, then four bullet points. The switch is
 							a button with role="switch", off on load, and the label is its
-							<label>, so its text toggles it too. Turning the switch moves
+							<label>, so its text toggles it too. Both sit above the card's
+							cover (see the kit's card below), so a tap on them is theirs
+							and a tap anywhere else in the block picks the card. Turning the
+							switch moves
 							nothing on the page (update 2 of the brief, 28 Dec 2026): the
 							points read the same either way, and what follows the switch
 							keeps its box. With the switch off the points are faint, at
@@ -417,14 +420,14 @@
 								{%- capture plan_use_html -%}<span class="font-bold text-title whitespace-nowrap"><bdi>{%- render 'price', cents: plan_use -%}</bdi></span>{%- endcapture -%}
 								<div class="group/plan border-t border-border pt-3.5" data-plan-block>
 									<div class="flex items-center justify-between gap-4">
-										<label for="kit-plan-switch" id="kit-plan-label" class="font-heading font-bold text-title text-base leading-tight cursor-pointer">{{ 'products.kit_page.plan_label' | t }}</label>
+										<label for="kit-plan-switch" id="kit-plan-label" class="relative z-10 font-heading font-bold text-title text-base leading-tight cursor-pointer">{{ 'products.kit_page.plan_label' | t }}</label>
 										<button
 											type="button"
 											role="switch"
 											aria-checked="false"
 											aria-labelledby="kit-plan-label"
 											id="kit-plan-switch"
-											class="group/switch relative shrink-0 w-11.5 h-7 rounded-full bg-main/60 aria-checked:bg-highlight cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-main"
+											class="group/switch relative z-10 shrink-0 w-11.5 h-7 rounded-full bg-main/60 aria-checked:bg-highlight cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-main"
 											data-plan-switch
 											data-selling-plan-id="{{ kit_plan.id }}"
 											data-plan-pouch-id="{{ pouch_variant.id }}"
@@ -501,12 +504,16 @@
 									utilities would outrank a component rule.
 									The kit's card is a wrapper, because the plan's switch is a
 									button and cannot sit inside a <label>: its top part is the
-									label (radio, name, price), stretched over the card's padding so
-									the whole of it picks the card, and the plan block follows under
-									the hairline. The pack cards are labels themselves.
+									label (radio, name, price), stretched over the card's padding,
+									and the plan block follows under the hairline. The label
+									also holds an empty cover over the whole card, so a tap anywhere
+									on the card picks it, the plan's points included (Tom, 29 Dec
+									2026). The switch and its label sit above the cover and keep
+									their own taps; the card isolates that stacking. The pack cards
+									are labels themselves.
 								{%- endcomment -%}
 								{%- liquid
-									assign kit_card_classes = 'relative flex flex-col p-5 rounded-2xl border border-border bg-bg-soft shadow-sm transition-[border-color,box-shadow,background-color] duration-200 motion-reduce:transition-none has-checked:border-main has-checked:ring-1 has-checked:ring-main has-checked:bg-bg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 has-[input:focus-visible]:outline-main'
+									assign kit_card_classes = 'relative isolate flex flex-col p-5 rounded-2xl border border-border bg-bg-soft shadow-sm transition-[border-color,box-shadow,background-color] duration-200 motion-reduce:transition-none has-checked:border-main has-checked:ring-1 has-checked:ring-main has-checked:bg-bg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 has-[input:focus-visible]:outline-main'
 									assign kit_label_classes = 'block cursor-pointer -m-5 p-5'
 									if plan_block
 										assign kit_label_classes = 'block cursor-pointer -mx-5 -mt-5 px-5 pt-5 pb-3.5'
@@ -516,6 +523,7 @@
 									<label class="{{ kit_label_classes }}">
 										<input type="radio" name="quantity" value="1" class="sr-only" checked data-bundle-option aria-labelledby="kit-card-one-title kit-card-one-price" aria-describedby="kit-card-one-line">
 										{{ kit_card_top }}
+										<span class="absolute inset-0 rounded-2xl" aria-hidden="true"></span>
 									</label>
 									{{ kit_plan_block }}
 								</div>
