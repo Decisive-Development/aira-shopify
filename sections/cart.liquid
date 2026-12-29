@@ -9,16 +9,25 @@
 	checkout.
 
 	With JS on, the drawer's script (snippets/cart-drawer.liquid, "The cart
-	page") adds the free pouches the kits are owed once on load, notes a
-	visitor who takes pouches below the kits as saying no to the gift, and
-	draws this section again from Shopify whenever its cart differs from
-	the one written here (data-cart-sig: variant, quantity and price per
-	line, then the total, the way the script writes it).
+	page") adds the free pouch a kit on the refill plan is owed once on
+	load, notes a visitor who takes pouches below the plan kits as saying no
+	to the gift, and draws this section again from Shopify whenever its cart
+	differs from the one written here (data-cart-sig: variant, quantity and
+	price per line, then the total, the way the script writes it).
 
 	Lines show in the drawer's order: the kit first, then refills, then
 	anything else, in cart order within each (checkout keeps Shopify's
 	order). So each quantity is keyed to its own line, updates[<line key>],
 	never by position: the inputs are not in cart order.
+
+	A line on the refill plan (brief of 27 Dec 2026) is marked data-plan.
+	It says what the plan is in the theme's own words, as the drawer does,
+	and its quantity is a number, not a field: a kit on the plan is always
+	one, the plan's pouches always two. It keeps Remove.
+
+	Which product is the kit and which the refill pouch comes from Theme
+	settings > Offers, as in the drawer: blank on the live theme, where
+	they are the products with the handles below.
 
 	The header's top nav is white on a transparent bar outside product
 	pages, so the page opens with a navy band like the site's other pages.
@@ -27,7 +36,8 @@
 	requested at twice that, so a photo can never paint at full size.
 {%- endcomment -%}
 {%- liquid
-	assign kit_product = all_products['aira-kit']
+	assign kit_product = settings.kit_product | default: all_products['aira-kit']
+	assign refill_product = settings.refill_product | default: all_products['aira-refill-tabs']
 	capture cart_sig
 		for item in cart.items
 			echo item.variant_id | append: ':' | append: item.quantity | append: ':' | append: item.final_line_price | append: ','
@@ -55,17 +65,31 @@
 								assign item_rank = 2
 								if item.product.handle == kit_product.handle
 									assign item_rank = 0
-								elsif item.product.handle == 'aira-refill-tabs'
+								elsif item.product.handle == refill_product.handle
 									assign item_rank = 1
 								endif
 								if item_rank != rank
 									continue
 								endif
 								assign line_n = line_n | plus: 1
+								# The plan's words come from the locale file, not from the plan's
+								# name (checkout shows the app's name; the theme's words exist in
+								# Arabic). The two strings type "60 pairs", "2 months" and "20%
+								# off": they change together with the plans in Seal. A plan on
+								# any other product falls back to its name.
+								assign line_plan = ''
+								if item.selling_plan_allocation
+									assign line_plan = item.selling_plan_allocation.selling_plan.name | escape
+									if item.product.handle == kit_product.handle
+										assign line_plan = 'snippets.cart_drawer.plan_line_kit' | t
+									elsif item.product.handle == refill_product.handle
+										assign line_plan = 'snippets.cart_drawer.plan_line_pouch' | t
+									endif
+								endif
 							-%}
 							{%- assign line_thumb = item.product.metafields.custom.cart_thumbnail.value | default: item.image -%}
 							{%- assign line_id = 'cart-line-' | append: line_n -%}
-							<li class="flex items-start gap-4 py-5 md:gap-6 md:py-6" data-cart-page-line data-variant-id="{{ item.variant_id }}" data-handle="{{ item.product.handle }}">
+							<li class="flex items-start gap-4 py-5 md:gap-6 md:py-6" data-cart-page-line data-variant-id="{{ item.variant_id }}" data-handle="{{ item.product.handle }}"{% if item.selling_plan_allocation %} data-plan{% endif %}>
 								<div class="shrink-0 size-20 md:size-24 overflow-hidden rounded-xl border border-bg-muted bg-bg">
 									{%- if line_thumb -%}
 										{%- render 'image', image: line_thumb, width: 192, alt: '', class: 'size-full *:size-full *:object-contain' -%}
@@ -82,8 +106,8 @@
 											{%- if item.product.variants.size > 1 -%}
 												<p class="text-copy text-sm mt-0.5">{{ item.variant.title }}</p>
 											{%- endif -%}
-											{%- if item.selling_plan_allocation -%}
-												<p class="text-copy text-sm mt-0.5">{{ item.selling_plan_allocation.selling_plan.name }}</p>
+											{%- if line_plan != blank -%}
+												<p class="text-copy text-sm mt-0.5">{{ line_plan }}</p>
 											{%- endif -%}
 											{%- comment -%}
 												Discount labels come off the line's allocations, as before: a
@@ -115,19 +139,25 @@
 										</div>
 									</div>
 									<div class="mt-3 flex flex-wrap items-center gap-3">
-										<label for="{{ line_id }}-qty" class="sr-only">{{ 'cart.quantity' | t }}</label>
-										<input
-											id="{{ line_id }}-qty"
-											type="number"
-											name="updates[{{ item.key }}]"
-											value="{{ item.quantity }}"
-											min="0"
-											inputmode="numeric"
-											aria-describedby="{{ line_id }}-title"
-											class="h-11 w-16 rounded-xl border border-main/20 bg-bg px-2 text-center text-base text-main focus:outline-none focus:border-main"
-										>
-										{%- assign update_label = 'cart.update' | t -%}
-										{%- render 'cta-button', label: update_label, variant: 'outline', size: 'sm', element: 'button', button_type: 'submit' -%}
+										{%- if item.selling_plan_allocation -%}
+											{%- comment -%} The field travels hidden, so the line keeps its quantity through an Update and the script can take a plan kit off through the form. {%- endcomment -%}
+											<input type="hidden" name="updates[{{ item.key }}]" value="{{ item.quantity }}">
+											<p class="flex min-h-11 items-center text-base font-semibold text-title"><span class="sr-only">{{ 'cart.quantity' | t }}&nbsp;</span>{{ item.quantity }}</p>
+										{%- else -%}
+											<label for="{{ line_id }}-qty" class="sr-only">{{ 'cart.quantity' | t }}</label>
+											<input
+												id="{{ line_id }}-qty"
+												type="number"
+												name="updates[{{ item.key }}]"
+												value="{{ item.quantity }}"
+												min="0"
+												inputmode="numeric"
+												aria-describedby="{{ line_id }}-title"
+												class="h-11 w-16 rounded-xl border border-main/20 bg-bg px-2 text-center text-base text-main focus:outline-none focus:border-main"
+											>
+											{%- assign update_label = 'cart.update' | t -%}
+											{%- render 'cta-button', label: update_label, variant: 'outline', size: 'sm', element: 'button', button_type: 'submit' -%}
+										{%- endif -%}
 										<a href="{{ item.url_to_remove }}" aria-describedby="{{ line_id }}-title" class="inline-flex min-h-11 items-center text-sm text-copy underline underline-offset-2 transition-colors hover:text-highlight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-main" data-cart-page-remove>{{ 'cart.remove' | t }}</a>
 									</div>
 								</div>

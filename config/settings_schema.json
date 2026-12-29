@@ -264,7 +264,7 @@
         "type": "number",
         "id": "reviews_rating_count",
         "label": "Review count",
-        "default": 82
+        "default": 820
       },
       {
         "type": "header",
@@ -343,6 +343,18 @@
   {
     "name": "Offers",
     "settings": [
+      {
+        "type": "product",
+        "id": "kit_product",
+        "label": "Kit product",
+        "info": "The product the theme treats as the kit: the kit page's cards and refill plan switch, the sale line, the cart's rules. Leave blank for the product with the handle aira-kit. Only a test theme should hold another product here."
+      },
+      {
+        "type": "product",
+        "id": "refill_product",
+        "label": "Refill product",
+        "info": "The product the theme treats as the refill pouch: the plan's free pouch and its price on the kit page, the cart's rules and its refill offer. Leave blank for the product with the handle aira-refill-tabs. Only a test theme should hold another product here."
+      },
       {
         "type": "checkbox",
         "id": "bundle_picker_enabled",

@@ -42,10 +42,13 @@
 						shows the success line in place.
 					{%- endcomment -%}
 					{%- liquid
+						# The kit: the product in Theme settings > Offers, blank on the live
+						# theme, where it is the product with the handle below.
+						assign footer_kit = settings.kit_product | default: all_products['aira-kit']
 						assign footer_signup_src = 'footer'
 						if template.name == 'index'
 							assign footer_signup_src = 'footer-index'
-						elsif template.name == 'product' and product.handle == 'aira-kit'
+						elsif template.name == 'product' and product.handle == footer_kit.handle
 							assign footer_signup_src = 'footer-product'
 						endif
 					-%}

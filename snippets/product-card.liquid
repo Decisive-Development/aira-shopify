@@ -7,13 +7,6 @@
 {%- endcomment -%}
 
 {%- assign first_variant = product.selected_or_first_available_variant | default: product.variants.first -%}
-{%- assign has_selling_plans = false -%}
-{%- if product.selling_plan_groups.size > 0 -%}
-	{%- assign has_selling_plans = true -%}
-	{%- assign sp_group = product.selling_plan_groups.first -%}
-	{%- assign sp_first = sp_group.selling_plans.first -%}
-	{%- assign sp_allocation = first_variant.selling_plan_allocations | where: "selling_plan_id", sp_first.id | first -%}
-{%- endif -%}
 
 <div class="flex flex-col bg-bg rounded-2xl overflow-hidden shadow-sm hover:shadow-lg transition-shadow duration-300" data-product-card>
 
@@ -58,150 +51,71 @@
 			<input type="hidden" name="id" value="{{ first_variant.id }}" data-variant-id>
 			<input type="hidden" name="quantity" value="1">
 
-			{%- if has_selling_plans -%}
-				<input type="hidden" name="selling_plan" value="" data-selling-plan-input>
+			{%- comment -%}
+				Variant options. A single-variant product has one phantom option,
+				"Title / Default Title", which Shopify invents and no shopper should
+				ever see, so the selectors sit out entirely. A card sells one-off
+				only: the refill plan is chosen on the product pages.
+			{%- endcomment -%}
+			{%- unless product.has_only_default_variant -%}
+			{%- for option in product.options_with_values -%}
+				{%- liquid
+					assign opt_index = forloop.index0
+					assign is_colour = false
+					if option.name == 'Colour' or option.name == 'Color'
+						assign is_colour = true
+					endif
+				-%}
 
-				<div class="flex flex-col gap-2.5" data-selling-plan-group>
-
-					{%- comment -%} ── Subscribe option (promoted) ── {%- endcomment -%}
-					<button
-						type="button"
-						class="flex flex-col gap-1.5 p-4 rounded-xl border-2 border-main bg-bg-soft text-left transition-colors"
-						data-plan-btn="subscribe"
-					>
-						<div class="flex items-center justify-between w-full">
-							<span class="font-heading text-sm font-bold text-title">{{ 'snippets.product_card.subscribe_save' | t }}</span>
-							<span class="w-5 h-5 rounded-full border-2 border-main flex items-center justify-center shrink-0" data-plan-radio="subscribe">
-								<span class="w-2.5 h-2.5 rounded-full bg-main"></span>
-							</span>
-						</div>
-						<p class="text-xs text-copy leading-snug">{{ 'snippets.product_card.subscribe_body' | t }}</p>
-						<div class="flex items-baseline gap-2 mt-0.5">
-							<span class="font-heading font-bold text-lg text-title" data-subscribe-price>
-								{%- if sp_allocation -%}{%- render 'price', cents: sp_allocation.per_delivery_price -%}{%- endif -%}
-							</span>
-							<span class="text-xs text-copy">/ {{ sp_first.name | downcase }}</span>
-							{%- if sp_allocation -%}
-								{%- assign sp_price = sp_allocation.per_delivery_price -%}
-								{%- assign save_amount = first_variant.price | minus: sp_price -%}
-								{%- if save_amount > 0 -%}
-									{%- comment -%} `t` escapes what it interpolates, so the <bdi> amount goes in after it. {%- endcomment -%}
-									{%- capture save_money_html -%}<bdi>{%- render 'price', cents: save_amount -%}</bdi>{%- endcapture -%}<span class="text-xs font-bold text-highlight-green">{{ 'snippets.product_card.save' | t: amount: '__AMOUNT__' | replace: '__AMOUNT__', save_money_html }}</span>
-								{%- endif -%}
-							{%- endif -%}
-						</div>
-					</button>
-
-					{%- comment -%} ── Divider ── {%- endcomment -%}
-					<p class="text-xs text-copy text-center py-0.5">{{ 'snippets.product_card.or_buy_one_time' | t }}</p>
-
-					{%- comment -%} ── One-time option ── {%- endcomment -%}
-					<button
-						type="button"
-						class="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border-2 border-bg-muted bg-bg text-left transition-colors"
-						data-plan-btn="onetime"
-					>
-						<span class="font-heading text-sm font-semibold text-title">{{ 'snippets.product_card.one_time_purchase' | t }}</span>
-						<span class="w-5 h-5 rounded-full border-2 border-bg-muted flex items-center justify-center shrink-0" data-plan-radio="onetime"></span>
-					</button>
-
-				</div>
-
-				{%- comment -%}
-					Variant options (quantity tabs etc). A single-variant product has
-					one phantom option, "Title / Default Title", which Shopify invents
-					and no shopper should ever see, so the selectors sit out entirely.
-				{%- endcomment -%}
-				{%- unless product.has_only_default_variant -%}
-				{%- for option in product.options_with_values -%}
-					{%- assign opt_index = forloop.index0 -%}
-					<div>
-						<p class="text-xs font-semibold text-copy mb-1.5">{{ option.name }}</p>
-						<div class="flex gap-2 flex-wrap" data-option-group="{{ opt_index }}" data-type="pill">
-							{%- for value in option.values -%}
-								{%- liquid
-									assign is_active = false
-									if first_variant.options[opt_index] == value
-										assign is_active = true
-									endif
-								-%}
-								<button
-									type="button"
-									class="px-3.5 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors {% if is_active %}bg-main text-secondary border-main{% else %}bg-bg border-bg-muted text-copy{% endif %}"
-									data-option-btn
-									data-option-index="{{ opt_index }}"
-									data-option-value="{{ value }}"
-								>{{ value }}</button>
-							{%- endfor -%}
-						</div>
+				{%- if is_colour -%}
+					<div class="flex gap-2.5 items-center" data-option-group="{{ opt_index }}" data-type="colour">
+						{%- for value in option.values -%}
+							{%- liquid
+								assign swatch_hex = '#888888'
+								case value
+									when 'Black'
+										assign swatch_hex = '#1A1A1A'
+									when 'Beige'
+										assign swatch_hex = '#C8B89A'
+								endcase
+								assign is_active = false
+								if first_variant.options[opt_index] == value
+									assign is_active = true
+								endif
+							-%}
+							<button
+								type="button"
+								class="w-7 h-7 rounded-full border-2 transition-all {% if is_active %}border-main ring-2 ring-main ring-offset-1{% else %}border-transparent{% endif %}"
+								style="background: {{ swatch_hex }}"
+								data-option-btn
+								data-option-index="{{ opt_index }}"
+								data-option-value="{{ value }}"
+								aria-label="{{ value }}"
+								title="{{ value }}"
+							></button>
+						{%- endfor -%}
 					</div>
-				{%- endfor -%}
-				{%- endunless -%}
-
-			{%- else -%}
-
-				{%- comment -%} No selling plans — standard option selectors {%- endcomment -%}
-				{%- unless product.has_only_default_variant -%}
-				{%- for option in product.options_with_values -%}
-					{%- liquid
-						assign opt_index = forloop.index0
-						assign is_colour = false
-						if option.name == 'Colour' or option.name == 'Color'
-							assign is_colour = true
-						endif
-					-%}
-
-					{%- if is_colour -%}
-						<div class="flex gap-2.5 items-center" data-option-group="{{ opt_index }}" data-type="colour">
-							{%- for value in option.values -%}
-								{%- liquid
-									assign swatch_hex = '#888888'
-									case value
-										when 'Black'
-											assign swatch_hex = '#1A1A1A'
-										when 'Beige'
-											assign swatch_hex = '#C8B89A'
-									endcase
-									assign is_active = false
-									if first_variant.options[opt_index] == value
-										assign is_active = true
-									endif
-								-%}
-								<button
-									type="button"
-									class="w-7 h-7 rounded-full border-2 transition-all {% if is_active %}border-main ring-2 ring-main ring-offset-1{% else %}border-transparent{% endif %}"
-									style="background: {{ swatch_hex }}"
-									data-option-btn
-									data-option-index="{{ opt_index }}"
-									data-option-value="{{ value }}"
-									aria-label="{{ value }}"
-									title="{{ value }}"
-								></button>
-							{%- endfor -%}
-						</div>
-					{%- else -%}
-						<div class="flex gap-2 flex-wrap" data-option-group="{{ opt_index }}" data-type="pill">
-							{%- for value in option.values -%}
-								{%- liquid
-									assign is_active = false
-									if first_variant.options[opt_index] == value
-										assign is_active = true
-									endif
-								-%}
-								<button
-									type="button"
-									class="px-3.5 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors {% if is_active %}bg-main text-secondary border-main{% else %}bg-bg border-bg-muted text-copy{% endif %}"
-									data-option-btn
-									data-option-index="{{ opt_index }}"
-									data-option-value="{{ value }}"
-								>{{ value }}</button>
-							{%- endfor -%}
-						</div>
-					{%- endif -%}
-				{%- endfor -%}
-				{%- endunless -%}
-
-			{%- endif -%}
+				{%- else -%}
+					<div class="flex gap-2 flex-wrap" data-option-group="{{ opt_index }}" data-type="pill">
+						{%- for value in option.values -%}
+							{%- liquid
+								assign is_active = false
+								if first_variant.options[opt_index] == value
+									assign is_active = true
+								endif
+							-%}
+							<button
+								type="button"
+								class="px-3.5 py-1.5 rounded-lg text-sm font-medium border-2 transition-colors {% if is_active %}bg-main text-secondary border-main{% else %}bg-bg border-bg-muted text-copy{% endif %}"
+								data-option-btn
+								data-option-index="{{ opt_index }}"
+								data-option-value="{{ value }}"
+							>{{ value }}</button>
+						{%- endfor -%}
+					</div>
+				{%- endif -%}
+			{%- endfor -%}
+			{%- endunless -%}
 
 			{%- comment -%} Price + CTA {%- endcomment -%}
 			<div class="flex items-center justify-between gap-4 pt-1">
@@ -251,17 +165,7 @@
 					"compare_at_price": {{ variant.compare_at_price | default: 0 }},
 					"compare_at_price_formatted": {% if variant.compare_at_price %}{%- capture variant_compare_text -%}{%- render 'price', cents: variant.compare_at_price -%}{%- endcapture -%}{{ variant_compare_text | json }}{% else %}null{% endif %},
 					"available": {{ variant.available | json }},
-					"image": {% if variant.featured_image %}{{ variant.featured_image | image_url: width: 800 | json }}{% else %}null{% endif %},
-					"selling_plan_allocations": [
-						{%- for alloc in variant.selling_plan_allocations -%}
-							{
-								"selling_plan_id": {{ alloc.selling_plan.id }},
-								"per_delivery_price": {{ alloc.per_delivery_price }},
-								{%- capture alloc_price_text -%}{%- render 'price', cents: alloc.per_delivery_price -%}{%- endcapture -%}"per_delivery_price_formatted": {{ alloc_price_text | json }},
-								"name": {{ alloc.selling_plan.name | json }}
-							}{%- unless forloop.last -%},{%- endunless -%}
-						{%- endfor -%}
-					]
+					"image": {% if variant.featured_image %}{{ variant.featured_image | image_url: width: 800 | json }}{% else %}null{% endif %}
 				}{%- unless forloop.last -%},{%- endunless -%}
 			{%- endfor -%}
 		]

@@ -6,28 +6,37 @@
 	amount and passes it in as markup (money in <bdi>); nothing is priced or
 	typed here.
 	Params:
-	  key       — id stem: 'three', 'family' (kit-card-<key>-title, -line, -price)
-	  quantity  — the radio's value: how many kits the card adds
-	  checked   — true on the card that is picked on load
-	  classes   — the card's classes (the section's kit_card_classes, plus the
-	              margin the last card keeps above the button)
-	  title     — the card's name
-	  balance   — true evens out a name that wraps onto two lines (the family
-	              pack's on a narrow phone), so no word is left on its own
-	  line      — the orange line under the name (the free pouches and what
-	              they are worth), markup; blank leaves it out
-	  struck    — the full value, struck through, markup; blank leaves it out
-	  price     — the price, markup
-	  pill      — label of the pill on the card's bottom edge; blank for none
+	  key        — id stem: 'three', 'family' (kit-card-<key>-title, -line, -price)
+	  quantity   — the radio's value: how many kits the card adds
+	  checked    — true on the card that is picked on load
+	  classes    — the card's classes (the section's kit_card_classes, plus the
+	               margin the last card keeps above the button while a pill
+	               hangs on its edge)
+	  title      — the card's name
+	  balance    — true evens out a name that wraps onto two lines (the family
+	               pack's on a narrow phone), so no word is left on its own
+	  line       — the orange line under the name (the free pouches and what
+	               they are worth), markup; blank leaves it out
+	  struck     — the full value, struck through, markup; blank leaves it out
+	  price      — the price, markup
+	  pill       — the pill's label; blank for none
+	  pill_place — 'flow' sets the pill under the name, 6px down, where the
+	               line sits (the page without the launch offer's line);
+	               anything else hangs it on the card's bottom edge
 {%- endcomment -%}
 <label class="{{ classes }}" data-kit-card>
 	<input type="radio" name="quantity" value="{{ quantity }}" class="sr-only"{% if checked %} checked{% endif %} data-bundle-option aria-labelledby="kit-card-{{ key }}-title kit-card-{{ key }}-price"{% if line != blank %} aria-describedby="kit-card-{{ key }}-line"{% endif %}>
-	{%- render 'pill-badge', label: pill, classes: '-bottom-3 left-1/2 -translate-x-1/2' -%}
+	{%- unless pill_place == 'flow' -%}
+		{%- render 'pill-badge', label: pill, classes: '-bottom-3 left-1/2 -translate-x-1/2' -%}
+	{%- endunless -%}
 	<div class="flex items-start justify-between gap-4">
 		<div>
 			<span class="font-heading font-bold text-title text-lg leading-tight block{% if balance %} text-balance{% endif %}" id="kit-card-{{ key }}-title">{{ title }}</span>
 			{%- if line != blank -%}
 				<span class="text-highlight text-sm font-bold block mt-0.5" id="kit-card-{{ key }}-line">{{ line }}</span>
+			{%- endif -%}
+			{%- if pill_place == 'flow' -%}
+				{%- render 'pill-badge', label: pill, flow: true, classes: 'mt-1.5' -%}
 			{%- endif -%}
 		</div>
 		<div class="text-end shrink-0">

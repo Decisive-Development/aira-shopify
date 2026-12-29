@@ -36,35 +36,11 @@
             "link": ""
           }
         },
-        "perk_1": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "The full kit, everything listed below"
-          }
-        },
-        "perk_2": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "30 fresh tab pairs delivered every 30 days"
-          }
-        },
-        "perk_3": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "20% off every delivery"
-          }
-        },
-        "perk_4": {
-          "type": "plan_perk",
-          "settings": {
-            "text": "Pause, skip, or cancel anytime"
-          }
-        },
         "info_2": {
           "type": "product_faq",
           "settings": {
             "question": "BENEFITS",
-            "answer": "<ul><li>Instantly wider nostrils</li><li>Quieter snoring from night one</li><li>Stays on all night, even in Gulf heat</li><li>Stronger than disposable strips</li><li>Reusable, with a 30-night guarantee</li></ul>",
+            "answer": "<ul><li>Stops snoring and a blocked nose</li><li>Improves sleep quality</li><li>Greater performance when exercising</li><li>Stronger than disposable strips</li><li>Safer than nasal sprays</li></ul>",
             "show_under_headline": true
           }
         },
@@ -89,10 +65,6 @@
         "trust_1",
         "trust_2",
         "trust_3",
-        "perk_1",
-        "perk_2",
-        "perk_3",
-        "perk_4",
         "info_2",
         "info_3",
         "info_4"
@@ -100,7 +72,7 @@
       "settings": {
         "headline": "Experience life changing breathing, the moment it clicks on.",
         "hero_heading": "The aira kit",
-        "product_subtitle": "No sprays, nothing inside your nose, no flimsy strips peeling off by 2am.",
+        "product_subtitle": "Sleep better, recover faster, perform stronger.",
         "image_badge": "",
         "review_quote": "Shocked at how well it works",
         "review_body": "I bought these strips to use during sleep to improve recovery but I am shocked at how well it works at opening up your airway. I have started using them during my Hyrox training because they work so well. It’s nice that the kit has lots of different sizes so you can find one that works best for you. Really impressed with this I’ve recommended to my friends.",
@@ -108,12 +80,7 @@
         "review_image": "shopify://shop_images/review-matthew-kit.jpg",
         "review_verified": true,
         "pretitle_badge": "30-night guarantee",
-        "plan_title": "The aira kit + monthly refills",
-        "plan_badge": "Best value",
-        "plan_save_text": "Save 20% on refills",
-        "plan_compare_price": "",
-        "plan_price": "",
-        "offer_enabled": true,
+        "offer_enabled": false,
         "offer_box": false,
         "offer_eyebrow": "LAUNCH OFFER",
         "offer_headline": "Free refill pouch in every kit.\n60 pairs for the price of 30.",

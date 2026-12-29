@@ -42,7 +42,7 @@
           "popup_dismiss_days": 7,
           "popup_signup_days": 30,
           "heading": "Want 10% off your kit?",
-          "subheading": "<p>Plus the <strong>free refill pouch</strong> that comes with <strong>every order</strong>.</p>",
+          "subheading": "",
           "yes_label": "Yes, show me",
           "no_label": "No thanks",
           "popup_ask_for": true,

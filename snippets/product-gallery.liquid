@@ -18,8 +18,17 @@
 	through assets/lazy-video.js, which treats an item scrolled out of the
 	frame as out of view.
 
+	The Arabic site can show its own gallery. Shopify has no product media
+	per language, so the pictures and videos with Arabic words on them live
+	in a product metafield, "Arabic gallery" (custom.gallery_ar, a list of
+	files). On Arabic pages a list with something in it takes the place of
+	media, in its own order; an empty one leaves the gallery as it is in
+	English. The preload in layout/theme.liquid makes the same choice.
+
 	Params:
 	  media        {Array}   product.media or product.images (required)
+	  media_ar     {Array}   the value of the product's custom.gallery_ar
+	                         metafield (optional)
 	  variant      {Object}  drop images assigned only to other variants
 	                         (optional)
 	  max          {Number}  most items to show (optional, default all)
@@ -30,6 +39,10 @@
 {%- endcomment -%}
 
 {%- liquid
+	assign gallery_media = media
+	if request.locale.iso_code == 'ar' and media_ar != blank
+		assign gallery_media = media_ar
+	endif
 	assign max_items = max | default: 999
 	assign count = 0
 	assign items_html = ''
@@ -37,7 +50,7 @@
 -%}
 {%- capture gallery_sizes -%}{%- render 'hero-image-candidates', field: 'sizes' -%}{%- endcapture -%}
 
-{%- for item in media -%}
+{%- for item in gallery_media -%}
 	{%- liquid
 		if count >= max_items
 			break

@@ -1,12 +1,17 @@
 {%- comment -%}
-	pill-badge — the small navy pill that straddles a card's edge: the kit
-	page's "Free shipping" and "Best value · Free shipping". Renders nothing
-	when the label is blank.
+	pill-badge — the small navy pill. On a card's edge by default (the kit
+	page's "Best value" while a line sits under the card's name), or in the
+	flow of the text with `flow` (the kit page's "Buy 2, get 1 free" under a
+	card's name, the refill page's "Save 20%" beside "Refill plan"). Renders
+	nothing when the label is blank.
 	Params:
 	  label    — the text (required)
-	  classes  — where it sits, e.g. '-bottom-3 left-1/2 -translate-x-1/2'
-	             (symmetric centring, so the physical utilities are allowed)
+	  flow     — true sets the pill in the flow, as a box of its own width;
+	             false or blank hangs it on the card's edge
+	  classes  — on the edge, where it sits, e.g. '-bottom-3 left-1/2
+	             -translate-x-1/2' (symmetric centring, so the physical
+	             utilities are allowed); in the flow, its spacing, e.g. 'mt-1.5'
 {%- endcomment -%}
 {%- if label != blank -%}
-<span class="absolute {{ classes }} whitespace-nowrap px-3 py-1 rounded-full bg-main text-white text-xs font-bold">{{ label }}</span>
+<span class="{% if flow %}flex w-fit shrink-0{% else %}absolute{% endif %} {{ classes }} whitespace-nowrap px-3 py-1 rounded-full bg-main text-white text-xs font-bold">{{ label }}</span>
 {%- endif -%}

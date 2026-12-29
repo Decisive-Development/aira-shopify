@@ -31,8 +31,8 @@
 	}
 
 	/* Free shipping tab (phones; PDP clean brief, 22 Oct). Part of the navy
-	   nav it hangs from, under the logo: it moves with the nav and has no
-	   motion of its own (Tom, 22 Oct). Concave fillets join the nav to the
+	   floating nav it hangs from, under the logo: it moves with the nav and
+	   has no motion of its own (Tom, 22 Oct). Concave fillets join the nav to the
 	   tab. Tab and fillets start 1px up inside the nav: where the nav's edge
 	   falls between device pixels (125% display scaling) the nav and the
 	   tab would each half-cover that row and leave a light seam. */
@@ -100,10 +100,10 @@
 </style>
 
 {%- comment -%}
-	Free shipping tab, phones only, hung under the logo of a navy nav row (the
-	styles above): the floating nav on every page, and the top nav where that
-	is navy (product pages). A see-through top nav has no edge to hang it from,
-	so there it first shows when the floating nav slides in.
+	Free shipping tab, phones only, hung under the logo of the floating nav
+	(the styles above), on every page: it shows when that nav slides in on
+	scroll. At the top of a product page the navy nav carries the cream bar
+	instead, on phones as on desktop (Tom, 28 Dec 2026).
 {%- endcomment -%}
 {%- capture shipping_tab -%}
 	<div class="md:hidden absolute top-full left-1/2 -translate-x-1/2">
@@ -422,23 +422,24 @@
 				</a>
 
 			</div>
-			{%- if navy_top -%}
-				{{ shipping_tab }}
-			{%- endif -%}
 		</div>
 
 		{%- comment -%}
-			Desktop: free shipping and the guarantee as a cream strip under the
-			nav (PDP clean brief, 22 Oct, option 1). Part of the top row, so it
-			leaves with it once the floating nav takes over on scroll. Only under
-			a navy top nav (product pages): over a see-through nav and the hero
-			behind it, it goes (Tom, 22 Oct), like the phone tab.
+			Free shipping and the guarantee as a cream bar under the nav (PDP
+			clean brief, 22 Oct, option 1). Part of the top row, so it leaves
+			with it once the floating nav takes over on scroll. Only under a
+			navy top nav (product pages): over a see-through nav and the hero
+			behind it, it goes (Tom, 22 Oct).
+			On phones too since 28 Dec 2026 (Tom), with the short words, "Free
+			shipping", where desktop has the whole sentence: the bar at the top
+			of the page, the tab once the floating nav slides in.
 		{%- endcomment -%}
 		{%- if navy_top -%}
-			<div class="hidden md:flex h-9 items-center justify-center gap-3.5 bg-secondary font-body text-[13.5px] text-main" data-header-notice>
+			<div class="flex h-9 items-center justify-center gap-2.5 md:gap-3.5 bg-secondary font-body text-[13.5px] text-main" data-header-notice>
 				<p class="flex items-center gap-1.5">
 					{%- render 'icon-truck', classes: 'size-3.75 shrink-0' -%}
-					<span class="[&_strong]:font-bold">{{ 'general.header_free_shipping_html' | t }}</span>
+					<strong class="font-bold md:hidden">{{ 'general.free_shipping_short' | t }}</strong>
+					<span class="hidden md:inline [&_strong]:font-bold">{{ 'general.header_free_shipping_html' | t }}</span>
 				</p>
 				<span class="opacity-45" aria-hidden="true">·</span>
 				<p class="flex items-center gap-1.5">

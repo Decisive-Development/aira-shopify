@@ -5,9 +5,10 @@
 
 	Every Shopify cart write costs most of a second (0.7 to 0.9 s measured on
 	2026-09-22, a read about 0.3 s), so the script spends as few as it can.
-	An add-to-cart is one add call that carries the kit and its free pouch
-	together, then one read. A quantity change is one update call, keyed by
-	line position, that moves the kit and the pouch in step. Quantities change
+	An add-to-cart is one add call (a kit on the refill plan and its free
+	pouch travel in it together), then one read. A quantity change is one
+	update call, keyed by line position, that moves a row and whatever follows
+	it (the plan kit's pouch) in step. Quantities change
 	on screen the moment they are tapped, and a submitted form draws its rows
 	at once from the catalogue written below; prices and totals keep their
 	last known values, dimmed, until Shopify answers. The Checkout link waits
@@ -18,18 +19,31 @@
 	checkout to the cent. Shopify can split one variant over several lines (a
 	free pouch beside a paid one), so the drawer shows one row per variant and
 	a tap acts on the variant.
+
+	The refill plan (brief of 27 Dec 2026): a line with a selling plan is a
+	row of its own, never summed with a one-off line of the same variant. It
+	says what the plan is in the theme's words, shows its quantity as a number
+	with no plus and minus, and keeps the bin. A cart holds one plan line per
+	variant at most. The free pouch now comes with a kit on the plan, and only
+	with one: a one-off kit brings none (the launch offer has ended).
 {%- endcomment -%}
 
-{%- assign refill_product = all_products['aira-refill-tabs'] -%}
+{%- comment -%}
+	Which product is the kit and which the refill pouch: Theme settings >
+	Offers, blank on the live theme, where they are the products with the
+	handles below. A test theme points them at its hidden test products.
+{%- endcomment -%}
+{%- assign refill_product = settings.refill_product | default: all_products['aira-refill-tabs'] -%}
 {%- assign refill_variant = refill_product.selected_or_first_available_variant | default: refill_product.variants.first -%}
 
 {%- comment -%}
-	Launch offer: one free pouch per kit. The drawer keeps the gift line's
-	quantity in step with the kit's, so the handle below names which lines count
-	as kits. If that product is ever renamed the handle comes back blank and the
-	sync stays out of the way, leaving quantities to Shopify.
+	Free pouch: one with a kit on the refill plan. The drawer adds it with the
+	kit and takes it down with the kit, so the two handles below name which
+	lines count as kits and which as pouches. If a product is ever renamed its
+	handle comes back blank and the sync stays out of the way, leaving
+	quantities to Shopify.
 {%- endcomment -%}
-{%- assign kit_product = all_products['aira-kit'] -%}
+{%- assign kit_product = settings.kit_product | default: all_products['aira-kit'] -%}
 {%- assign kit_variant = kit_product.selected_or_first_available_variant | default: kit_product.variants.first -%}
 
 <style>
@@ -52,6 +66,8 @@
 	data-cart-drawer
 	data-currency="{{ cart.currency.iso_code | default: shop.currency }}"
 	data-kit-handle="{{ kit_product.handle }}"
+	data-refill-handle="{{ refill_product.handle }}"
+	data-plan-pouch-id="{{ refill_variant.id }}"
 	style="max-width: min(32rem, calc(100vw - 1.5rem));"
 	class="group fixed top-2 md:top-3 right-3 bottom-2 md:bottom-3 z-61 w-full bg-bg shadow-2xl rounded-2xl transition-transform duration-300 ease-out flex flex-col overflow-hidden cart-drawer-closed"
 	aria-label="{{ 'snippets.cart_drawer.shopping_cart' | t }}"
@@ -66,6 +82,9 @@
 	data-i18n-remove="{{ 'cart.remove' | t | escape_once }}"
 	data-i18n-free="{{ 'snippets.cart_drawer.free' | t | escape_once }}"
 	data-i18n-free-gift="{{ 'snippets.cart_drawer.free_gift' | t | escape_once }}"
+	{%- comment -%} The two plan lines type "60 pairs", "2 months" and "20% off": they change together with the plans in Seal. {%- endcomment %}
+	data-i18n-plan-kit="{{ 'snippets.cart_drawer.plan_line_kit' | t | escape_once }}"
+	data-i18n-plan-pouch="{{ 'snippets.cart_drawer.plan_line_pouch' | t | escape_once }}"
 	data-i18n-you-save="{{ 'snippets.cart_drawer.you_save' | t: amount: '__AMOUNT__' | escape_once }}"
 	data-i18n-code-percent="{{ 'snippets.cart_drawer.code_percent_off' | t: code: '__CODE__', percent: '__PERCENT__' | escape_once }}"
 	data-i18n-remove-code="{{ 'snippets.cart_drawer.remove_code' | t: code: '__CODE__' | escape_once }}"
@@ -123,17 +142,13 @@
 		{%- endif -%}
 
 		{%- comment -%}
-			Empty state. "Get my kit" adds the kit (and, under the launch offer,
-			its free pouch) through the drawer's own add path, so the drawer
-			fills without closing; it stays a link to the kit page, which is
-			where the script sends the visitor if the add is refused. The pouch
-			variant mirrors the buy box's "Launch offer" defaults, which this
-			snippet cannot read (sections/product.liquid, as the offer popup's
-			hidden form does): when the launch offer ends, untick it there and
-			take data-gift-variant-id off here. The markup is shared with the
-			cart page (snippets/cart-empty-state.liquid).
+			Empty state. "Get my kit" adds the kit, alone and bought once,
+			through the drawer's own add path, so the drawer fills without
+			closing; it stays a link to the kit page, which is where the script
+			sends the visitor if the add is refused. The markup is shared with
+			the cart page (snippets/cart-empty-state.liquid).
 		{%- endcomment -%}
-		{%- capture empty_cta_attrs -%}data-cart-empty-add data-variant-id="{{ kit_variant.id }}"{% if refill_variant %} data-gift-variant-id="{{ refill_variant.id }}"{% endif %}{%- endcapture -%}
+		{%- capture empty_cta_attrs -%}data-cart-empty-add data-variant-id="{{ kit_variant.id }}"{%- endcapture -%}
 		{%- render 'cart-empty-state', url: kit_product.url, classes: 'hidden', attrs: 'data-cart-empty', cta_attrs: empty_cta_attrs -%}
 
 		{%- comment -%}
@@ -149,13 +164,15 @@
 		<p data-cart-status role="status" aria-live="polite" class="hidden text-copy text-sm text-center mt-4"></p>
 
 		{%- comment -%}
-			Second kit offer (Theme settings > Offers). The script shows it
-			while the cart holds exactly one kit, in place of the refill upsell.
-			The price is the kit's price less the saving setting, the one sum
-			the kit page's picker shows too, never typed; under it only the
-			pouch sentence, and no thumbnail (Tom, 21 Oct 2026). Add is the kit
-			row's + in another place: one more kit, and the free pouch that
-			comes with it. The amount sits in <bdi> for Arabic.
+			Second kit offer (Theme settings > Offers; off). The script shows it
+			while the cart holds exactly one kit bought once, in place of the
+			refill upsell. The price is the kit's price less the saving setting,
+			the one sum the kit page's picker shows too, never typed; under it
+			only the pouch sentence, and no thumbnail (Tom, 21 Oct 2026). Add is
+			that kit row's + in another place: one more kit. Since the launch
+			offer ended (brief of 27 Dec 2026) no pouch comes with it, so the
+			pouch sentence is out of date and needs new words before the row
+			goes back on. The amount sits in <bdi> for Arabic.
 		{%- endcomment -%}
 		{%- if settings.second_kit_row_enabled and kit_product != blank -%}
 			{%- liquid
@@ -407,8 +424,12 @@
 	var catalogue = readJson('[data-cart-catalogue]');
 	var freeGifts = readJson('[data-cart-free-gifts]');
 
-	var REFILL_HANDLE = 'aira-refill-tabs';
+	/* The kit's and the refill pouch's product handles, from Theme settings >
+	   Offers (see the Liquid above), and the pouch that is free with a kit
+	   on the refill plan. */
+	var REFILL_HANDLE = drawer.getAttribute('data-refill-handle');
 	var KIT_HANDLE = drawer.getAttribute('data-kit-handle');
+	var PLAN_POUCH_ID = parseInt(drawer.getAttribute('data-plan-pouch-id'), 10) || 0;
 
 	/* ── Checkout carries the signup code ──
 	   Belt and braces for the /discount/<code> call snippets/signup-offer.liquid
@@ -601,9 +622,10 @@
 	   Checkout link can wait for the lot. Taps park in `pending` until the
 	   flush timer sends them; `inflight` holds the batch on its way to Shopify
 	   so the numbers on screen keep showing where the cart is heading. Each
-	   op is { variantId, delta, remove }: a row stands for a variant, which
-	   can sit on several lines, and the op is spread over that variant's
-	   lines when the call is planned. `pendingAdds` holds the { id, quantity }
+	   op is { key, delta, remove }: a row stands for a variant bought once,
+	   which can sit on several lines, or for a variant on a selling plan
+	   (see lineKey), and the op is spread over that row's lines when the
+	   call is planned. `pendingAdds` holds the { id, quantity, selling_plan }
 	   lines of adds on their way, drawn as rows until the reply has been read. */
 	var currentCart = null;
 	var queue = Promise.resolve();
@@ -633,7 +655,8 @@
 	   follows it, which becomes an update carrying only the notes and
 	   answers with the same cart JSON. `_aira_bundle` is cleared again (an
 	   empty value removes it) once the cart is planned to hold fewer kits
-	   than the pack it names: under three, or under four for the family pack. */
+	   than the pack it names: under three, or under four for the family pack.
+	   Kits bought once only: a kit on the refill plan is no part of a pack. */
 	var pendingAttrs = {};
 
 	function hasAttrs(attrs) {
@@ -656,7 +679,7 @@
 		var attrs = {};
 		for (var key in pendingAttrs) { if (Object.prototype.hasOwnProperty.call(pendingAttrs, key)) attrs[key] = pendingAttrs[key]; }
 		var pack = cart && cart.attributes ? cart.attributes._aira_bundle : '';
-		if (pack && plannedKits(cart, qty) < (parseInt(pack, 10) || 3)) attrs._aira_bundle = '';
+		if (pack && kitCount(cart, false, qty) < (parseInt(pack, 10) || 3)) attrs._aira_bundle = '';
 		return hasAttrs(attrs) ? attrs : null;
 	}
 
@@ -664,10 +687,38 @@
 		for (var key in attrs) { if (pendingAttrs[key] === attrs[key]) delete pendingAttrs[key]; }
 	}
 
-	function plannedKits(cart, qty) {
+	/* ── Plan lines ──
+	   A cart line bought on a selling plan (the refill plan) carries
+	   selling_plan_allocation. Every row, tap and planned quantity goes by
+	   lineKey: the variant id for lines bought once, the variant id and the
+	   plan's id for a plan line, so the two never share a row or a sum.
+	   addKey is the same key for an add on its way. */
+	function planId(item) {
+		var alloc = item.selling_plan_allocation;
+		return alloc && alloc.selling_plan ? alloc.selling_plan.id : 0;
+	}
+
+	function isPlan(item) {
+		return planId(item) > 0;
+	}
+
+	function lineKey(item) {
+		var plan = planId(item);
+		return plan ? item.variant_id + ':' + plan : String(item.variant_id);
+	}
+
+	function addKey(add) {
+		return add.selling_plan ? add.id + ':' + add.selling_plan : String(add.id);
+	}
+
+	/* The kits in a cart: those on the refill plan (`onPlan`), which are
+	   the ones a free pouch comes with, or those bought once, which are the
+	   ones the pack offers count. With `qty` (quantities in cart order) the
+	   count is the planned one. */
+	function kitCount(cart, onPlan, qty) {
 		if (!KIT_HANDLE) return 0;
 		return cart.items.reduce(function (total, item, i) {
-			return item.handle === KIT_HANDLE ? total + (qty ? qty[i] : item.quantity) : total;
+			return item.handle === KIT_HANDLE && isPlan(item) === onPlan ? total + (qty ? qty[i] : item.quantity) : total;
 		}, 0);
 	}
 
@@ -678,9 +729,12 @@
 
 	/* ── Gift opt-out ──
 	   A visitor who removes the free pouch has said no to it, so it stays out
-	   for the rest of this tab's session rather than returning on the next
-	   add-to-cart. sessionStorage, not localStorage: a new tab or a new visit
-	   is a fresh start, and the flag also clears once the cart renders empty. */
+	   for the rest of this tab's session: the cart page's top-up does not
+	   put it back and it no longer follows the kit. sessionStorage, not
+	   localStorage: a new tab or a new visit is a fresh start, and the flag
+	   also clears once the cart renders empty, or when the visitor adds a
+	   kit on the refill plan again, which sends its pouch whatever was
+	   binned before. */
 	var GIFT_REMOVED_KEY = 'aira.cart.giftRemoved';
 
 	function giftRemoved() {
@@ -857,6 +911,14 @@
 	   `_aira_bundle`), and `onRefused` runs when Shopify refused the add or
 	   the request dropped. */
 	function addToCart(item, giftId, btn, attrsJson, onRefused) {
+		/* A plan line the cart already holds is not added a second time: the
+		   drawer opens on it, read again in case another tab changed it. */
+		if (currentCart && !addItems(currentCart, item, giftId).length) {
+			errorMsg = '';
+			open();
+			enqueue(function () { return fetchCart().then(settle); });
+			return;
+		}
 		/* Keep the markup: the label can be two lines, so restore rather than retype */
 		var btnMarkup = btn ? btn.innerHTML : '';
 		function resetBtn() {
@@ -887,6 +949,12 @@
 		var refused = false;
 		enqueue(function () {
 			var body = { items: addItems(currentCart, item, giftId) };
+			/* The plan line turned out to be there already (the cart was
+			   still loading when the button was pressed): nothing to send. */
+			if (!body.items.length) { done(); paintPending(); return; }
+			/* The pouch going with a plan kit is one the visitor asked for
+			   by turning the plan on, whatever they binned earlier. */
+			if (body.items.length > 1) clearGiftRemoved();
 			/* The express buttons still to mount: Shopify renders their section
 			   inside this very call, after the add, so they arrive with the
 			   reply instead of after a second round trip. */
@@ -925,10 +993,10 @@
 	});
 
 	/* ── Empty state: "Get my kit" adds the kit ──
-	   The same add as the kit page's form, so the free pouch comes along and
-	   the drawer fills without closing. Without a variant to add, or when
-	   Shopify refuses the add, the link does what it always did and goes to
-	   the kit page. */
+	   The same add path as the kit page's form, one kit bought once and
+	   nothing with it, so the drawer fills without closing. Without a
+	   variant to add, or when Shopify refuses the add, the link does what
+	   it always did and goes to the kit page. */
 	var emptyAdd = document.querySelector('[data-cart-empty-add]');
 	if (emptyAdd) {
 		emptyAdd.addEventListener('click', function (e) {
@@ -937,18 +1005,21 @@
 			e.preventDefault();
 			if (emptyAdd.getAttribute('aria-busy') === 'true') return;
 			clarity('drawer_empty_get_kit', 'add');
-			var giftId = parseInt(emptyAdd.getAttribute('data-gift-variant-id'), 10) || 0;
-			addToCart({ id: id, quantity: 1 }, giftId, emptyAdd, null, function () {
+			addToCart({ id: id, quantity: 1 }, 0, emptyAdd, null, function () {
 				window.location.href = emptyAdd.getAttribute('href');
 			});
 		});
 	}
 
 	/* The lines one add call carries: the form's item, then the free pouch
-	   when the offer calls for it. */
+	   when the item is a kit on the refill plan (the kit page's form carries
+	   the pouch's id while its plan switch is on). None at all when the item
+	   is on a plan and the cart already holds that variant on a plan: a cart
+	   has one plan kit line and one plan pouch line at most. */
 	function addItems(cart, item, giftId) {
+		if (item.selling_plan && cart && cart.items.some(function (line) { return line.variant_id === item.id && isPlan(line); })) return [];
 		var items = [item];
-		var giftQty = giftToAdd(cart, giftId, item.quantity);
+		var giftQty = item.selling_plan ? giftToAdd(cart, giftId, item.quantity) : 0;
 		if (giftQty > 0) items.push({ id: giftId, quantity: giftQty });
 		return items;
 	}
@@ -975,20 +1046,23 @@
 
 	/* ── Free gift ──
 	   A Buy X Get Y automatic discount only zeroes the gift once the gift is
-	   in the cart, so a form carrying data-gift-variant-id (the kit's forms)
-	   gets the pouch sent along in the same add call, as many as it takes to
-	   land the pouch count level with the kit count. The cart the drawer
-	   already holds says how many that is, so nothing is read first. A
-	   visitor who removed the gift this session is not handed it again. With
-	   pouches already there, more only come while Shopify is zeroing one (the
-	   offer is live), and only by the number the kits now outnumber them, so
-	   paid pouches are left alone. */
-	function giftToAdd(cart, giftId, qty) {
-		if (!giftId || giftRemoved()) return 0;
-		if (!cart) return qty;
-		var kitsAfter = kitQty(cart) + qty;
-		var pouches = variantQty(cart, giftId);
-		if (pouches === 0) return Math.max(1, kitsAfter);
+	   in the cart, so a kit going in on the refill plan gets its pouch sent
+	   along in the same add call (the form carries data-gift-variant-id), as
+	   many as it takes to land the pouch count level with the plan kits:
+	   `planKits` is how many of those the add brings, 0 for the cart page's
+	   top-up. Kits bought once bring none. The cart the drawer already holds
+	   says how many that is, so nothing is read first. With pouches already
+	   there, more only come while Shopify is zeroing one (the offer is live),
+	   and only by the number the plan kits now outnumber them, so paid
+	   pouches are left alone. Pouches on a plan of their own are not counted:
+	   the free one is a pouch bought once. */
+	function giftToAdd(cart, giftId, planKits) {
+		if (!giftId) return 0;
+		var kitsAfter = (cart ? kitCount(cart, true) : 0) + planKits;
+		if (kitsAfter < 1) return 0;
+		if (!cart) return kitsAfter;
+		var pouches = onceQty(cart, giftId);
+		if (pouches === 0) return kitsAfter;
 		return giftLine(cart) ? Math.max(0, kitsAfter - pouches) : 0;
 	}
 
@@ -1018,19 +1092,18 @@
 	}
 
 	/* ── Second kit offer ──
-	   The row's Add is the kit row's + in another place: a parked tap on the
-	   kit's variant, so the free pouch follows through planQuantities (and
-	   stays away for a visitor who binned it). The note goes with that
-	   update. The row only shows while the kit is in the cart Shopify sent
-	   (never for a kit still on its way), so the line is always there. */
+	   The row's Add is the + of the row of the kit bought once, in another
+	   place: a parked tap on that row. The note goes with that update. The
+	   row only shows while that kit is in the cart Shopify sent (never for
+	   a kit still on its way), so the line is always there. */
 	if (secondKitBtn) {
 		secondKitBtn.addEventListener('click', function () {
 			if (!currentCart || !KIT_HANDLE) return;
-			var kit = currentCart.items.filter(function (item) { return item.handle === KIT_HANDLE; })[0];
+			var kit = currentCart.items.filter(function (item) { return item.handle === KIT_HANDLE && !isPlan(item); })[0];
 			if (!kit) return;
 			errorMsg = '';
 			pendingAttrs._aira_second_kit_offer = 'added';
-			addOp({ variantId: kit.variant_id, delta: 1, remove: false });
+			addOp({ key: lineKey(kit), delta: 1, remove: false });
 			clarity('second_kit_offer', 'added');
 		});
 	}
@@ -1101,45 +1174,46 @@
 	}
 
 	/* ── Free gift quantity ──
-	   The offer gives a free pouch per kit, and Shopify only zeroes the pouches
-	   it can already see in the cart. While the two counts disagree it splits the
-	   kit across a discounted line and an undiscounted one, which is what showed
-	   up as a duplicate kit row. Keeping the gift line level with the kit both
-	   scales the offer and keeps the kit on one line.
+	   A kit on the refill plan comes with a free pouch, and Shopify only
+	   zeroes a pouch it can already see in the cart. Keeping the gift line
+	   level with the plan kits keeps the offer whole as the cart changes.
 	   A kit is never the gift: under buy 2, get 1 free (20 Nov 2026) Shopify
 	   can put the free kit on a $0 line of its own, and taken for the pouch
 	   it would move kits where pouches should go and count binning the kit
-	   row as saying no to the gift. */
+	   row as saying no to the gift. Nor is a line on a plan: the free pouch
+	   is a pouch bought once, and its chip belongs to that row. */
 	function isFreeGift(item) {
-		return item.final_line_price === 0 && item.line_level_total_discount > 0 && item.handle !== KIT_HANDLE;
+		return item.final_line_price === 0 && item.line_level_total_discount > 0 && item.handle !== KIT_HANDLE && !isPlan(item);
 	}
 
 	function giftLine(cart) {
 		return cart.items.filter(isFreeGift)[0];
 	}
 
-	function kitQty(cart) {
-		if (!KIT_HANDLE) return 0;
+	/* How many of a variant the cart holds bought once, its plan lines left out. */
+	function onceQty(cart, variantId) {
 		return cart.items.reduce(function (total, item) {
-			return item.handle === KIT_HANDLE ? total + item.quantity : total;
+			return item.variant_id === variantId && !isPlan(item) ? total + item.quantity : total;
 		}, 0);
 	}
 
-	function variantQty(cart, variantId) {
-		return cart.items.reduce(function (total, item) {
-			return item.variant_id === variantId ? total + item.quantity : total;
+	/* What a row's lines total in `qty` (quantities in cart order). */
+	function plannedQty(cart, qty, key) {
+		return cart.items.reduce(function (total, item, i) {
+			return lineKey(item) === key ? total + qty[i] : total;
 		}, 0);
 	}
 
-	/* Moves the lines of the anchor's variant in `qty` (quantities in cart
+	/* Moves the lines of the anchor's row in `qty` (quantities in cart
 	   order) so they total `want`: raised on the anchor, lowered from the
 	   other lines first so the anchor goes last. With the free pouch as the
 	   anchor, paid pouches go before the free one. */
 	function applyVariantWant(cart, qty, anchor, want) {
 		var anchorIndex = cart.items.indexOf(anchor);
+		var anchorKey = lineKey(anchor);
 		var indexes = [];
 		cart.items.forEach(function (item, i) {
-			if (item.variant_id === anchor.variant_id) indexes.push(i);
+			if (lineKey(item) === anchorKey) indexes.push(i);
 		});
 		var total = indexes.reduce(function (n, i) { return n + qty[i]; }, 0);
 		if (want > total) {
@@ -1154,18 +1228,11 @@
 		});
 	}
 
-	/* The line a variant's taps land on: its free line when it has one, so
-	   a minus takes a paid pouch first, otherwise its first line. */
-	function anchorLine(cart, variantId) {
-		var lines = cart.items.filter(function (item) { return item.variant_id === variantId; });
+	/* The line a row's taps land on: its free line when it has one, so a
+	   minus takes a paid pouch first, otherwise its first line. */
+	function anchorLine(cart, key) {
+		var lines = cart.items.filter(function (item) { return lineKey(item) === key; });
 		return lines.filter(isFreeGift)[0] || lines[0];
-	}
-
-	function firstIndexOfVariant(cart, variantId) {
-		for (var i = 0; i < cart.items.length; i++) {
-			if (cart.items[i].variant_id === variantId) return i;
-		}
-		return -1;
 	}
 
 	/* ── Adds on their way ──
@@ -1181,78 +1248,63 @@
 		};
 	}
 
-	/* The pouch the launch offer gives away, while it runs: the variant the
-	   drawer's own "Get my kit" sends along with a kit. 0 once that button's
-	   data-gift-variant-id is taken off, which is how the offer is ended. */
-	function offerGiftId() {
-		var el = document.querySelector('[data-cart-empty-add]');
-		return el ? parseInt(el.getAttribute('data-gift-variant-id'), 10) || 0 : 0;
-	}
-
-	/* The pouches once the kits move by `kitDelta`: one for one, with a
-	   floor of one, so taking the kits off leaves a single pouch behind to
+	/* The pouches once the plan kits move by `kitDelta`: one for one, with
+	   a floor of one, so taking the kit off leaves a single pouch behind to
 	   reprice rather than emptying the cart. The one rule for the drawer's
 	   taps (planQuantities, followKitsDown) and the cart page's form. */
 	function pouchesFollowingKits(pouches, kitDelta) {
 		return Math.max(1, pouches + kitDelta);
 	}
 
-	/* Kits coming down while Shopify is zeroing no pouch. Under the launch
-	   offer that happens when charging the pouches lets a bigger order
-	   discount in: 3 kits with their 3 pouches reach the family pack's
-	   threshold (14 Nov), so no line is a free gift, planQuantities had
-	   nothing to follow, and a pouch stayed behind, charged, for every kit
-	   taken off (2 kits after 3 came to $89.98, not $69.99). The pouches that
-	   came with the kits, one a kit, go down with them here too, to the same
-	   floor of one. Pouches beyond one a kit are the visitor's own and stay,
-	   as do all of them for a visitor who binned the gift this session or
-	   bins the pouches in this same batch. `qty` already holds the batch's
-	   own taps. */
+	/* A plan kit coming off while Shopify is zeroing no pouch (the free
+	   pouch's discount is not on the cart, or a bigger discount kept it
+	   out: under the launch offer 3 kits with their 3 pouches reached the
+	   family pack's threshold, 14 Nov, and a pouch stayed behind, charged,
+	   for every kit taken off). No line is a free gift then and
+	   planQuantities has nothing to follow, so the pouch that came with the
+	   kit goes down with it here too, to the same floor of one. Pouches
+	   beyond one a plan kit are the visitor's own and stay, as do all of
+	   them for a visitor who binned the gift this session or bins the
+	   pouches in this same batch. `qty` already holds the batch's own taps. */
 	function followKitsDown(cart, ops, qty) {
-		var giftId = offerGiftId();
-		if (!giftId || giftRemoved()) return;
-		var anchor = anchorLine(cart, giftId);
+		if (!PLAN_POUCH_ID || giftRemoved()) return;
+		var key = String(PLAN_POUCH_ID);
+		var anchor = anchorLine(cart, key);
 		if (!anchor) return;
-		if (ops.some(function (op) { return op.remove && op.variantId === giftId; })) return;
-		var came = Math.min(variantQty(cart, giftId), kitQty(cart));
-		var leaving = came - Math.min(came, plannedKits(cart, qty));
+		if (ops.some(function (op) { return op.remove && op.key === key; })) return;
+		var came = Math.min(onceQty(cart, PLAN_POUCH_ID), kitCount(cart, true));
+		var leaving = came - Math.min(came, kitCount(cart, true, qty));
 		if (leaving <= 0) return;
-		var planned = cart.items.reduce(function (n, item, i) {
-			return item.variant_id === giftId ? n + qty[i] : n;
-		}, 0);
-		applyVariantWant(cart, qty, anchor, pouchesFollowingKits(planned, -leaving));
+		applyVariantWant(cart, qty, anchor, pouchesFollowingKits(plannedQty(cart, qty, key), -leaving));
 	}
 
 	/* Applies ops to a cart snapshot and returns the quantity every line
-	   should have, in cart order. Each op sets its variant's total and
-	   spreads it over that variant's lines. The free pouch follows the kit
-	   one for one, with a floor of one so removing the kit leaves a single
-	   pouch behind to reprice rather than emptying the cart, unless the
-	   same batch binned the pouches too. With no free pouch to follow,
-	   followKitsDown takes the kits' own pouches down with them. */
+	   should have, in cart order. Each op sets its row's total and spreads
+	   it over that row's lines. The free pouch follows the kit on the
+	   refill plan one for one, with a floor of one so removing that kit
+	   leaves a single pouch behind to reprice rather than emptying the
+	   cart, unless the same batch binned the pouches too. A kit bought once
+	   moves no pouch. With no free pouch to follow, followKitsDown takes
+	   the plan kit's own pouch down with it. */
 	function planQuantities(cart, ops) {
 		var qty = cart.items.map(function (item) { return item.quantity; });
 		var kitDelta = 0;
 		var changed = false;
 		ops.forEach(function (op) {
-			var anchor = anchorLine(cart, op.variantId);
+			var anchor = anchorLine(cart, op.key);
 			if (!anchor) return;
-			var have = cart.items.reduce(function (n, item, i) {
-				return item.variant_id === op.variantId ? n + qty[i] : n;
-			}, 0);
+			var have = plannedQty(cart, qty, op.key);
 			var want = op.remove ? 0 : Math.max(0, have + op.delta);
 			if (want === have) return;
-			if (KIT_HANDLE && anchor.handle === KIT_HANDLE) kitDelta += want - have;
+			if (KIT_HANDLE && anchor.handle === KIT_HANDLE && isPlan(anchor)) kitDelta += want - have;
 			applyVariantWant(cart, qty, anchor, want);
 			changed = true;
 		});
 		var gift = giftLine(cart);
-		var giftBinned = gift && ops.some(function (op) { return op.remove && op.variantId === gift.variant_id; });
+		var giftKey = gift ? lineKey(gift) : '';
+		var giftBinned = gift && ops.some(function (op) { return op.remove && op.key === giftKey; });
 		if (kitDelta && gift && !giftBinned) {
-			var pouches = cart.items.reduce(function (n, item, i) {
-				return item.variant_id === gift.variant_id ? n + qty[i] : n;
-			}, 0);
-			applyVariantWant(cart, qty, gift, pouchesFollowingKits(pouches, kitDelta));
+			applyVariantWant(cart, qty, gift, pouchesFollowingKits(plannedQty(cart, qty, giftKey), kitDelta));
 		} else if (kitDelta < 0 && !gift) {
 			followKitsDown(cart, ops, qty);
 		}
@@ -1328,15 +1380,15 @@
 	}
 
 	/* ── Settle & render ──
-	   Renders the cart, after one top-up when it holds fewer pouches than
-	   kits (a cart from before the two were kept in step). Top up only, so
-	   paid pouches are never touched. */
+	   Renders the cart, after one top-up when it holds fewer free-gift
+	   pouches than kits on the refill plan (a cart the two fell out of step
+	   in). Top up only, so paid pouches are never touched. */
 	function settle(cart) {
 		if (!cart || !cart.items) return;
 		var gift = giftLine(cart);
 		if (gift) {
-			var have = variantQty(cart, gift.variant_id);
-			var want = Math.max(have, kitQty(cart));
+			var have = onceQty(cart, gift.variant_id);
+			var want = Math.max(have, kitCount(cart, true));
 			if (want > have) {
 				var qty = cart.items.map(function (item) { return item.quantity; });
 				applyVariantWant(cart, qty, gift, want);
@@ -1426,7 +1478,18 @@
 		+ '</div>';
 	}
 
-	/* A row for a variant not yet in the cart, drawn from the catalogue the
+	/* The line under a plan row's name: what the plan is, in the theme's own
+	   words (the two strings in the drawer's data attributes), by product.
+	   Not the plan's name, which is the app's and is what checkout shows;
+	   that only stands in for a plan on some other product. */
+	function planLine(handle, planName) {
+		var text = planName || '';
+		if (KIT_HANDLE && handle === KIT_HANDLE) text = i18n.i18nPlanKit;
+		else if (handle === REFILL_HANDLE) text = i18n.i18nPlanPouch;
+		return text ? '<p class="text-copy text-sm mt-0.5">' + escHtml(text) + '</p>' : '';
+	}
+
+	/* A row for an add not yet in the cart, drawn from the catalogue the
 	   Liquid above wrote. No stepper, no remove and no price until Shopify
 	   has priced it: the discount decides whether a pouch is free. */
 	function pendingRow(add) {
@@ -1438,6 +1501,7 @@
 			url: known.url,
 			img: src ? imgTag(src, (known.thumb ? known.thumbAlt : known.alt) || '') : '',
 			name: known.name || brandTitle(known.title),
+			props: add.selling_plan ? planLine(known.handle, '') : '',
 			controls: qtyMarkup(add.quantity, false),
 			price: ''
 		});
@@ -1449,15 +1513,16 @@
 		return handle === REFILL_HANDLE ? 1 : 2;
 	}
 
-	/* The cart as one entry per variant, its lines summed, in rank order
-	   (cart order within a rank). */
-	function variantRows(cart) {
+	/* The cart as one entry per row (a variant bought once, or a variant on
+	   a plan), its lines summed, in rank order (cart order within a rank). */
+	function cartRows(cart) {
 		var rows = [];
-		var byId = {};
+		var byKey = {};
 		cart.items.forEach(function (item) {
-			var row = byId[item.variant_id];
+			var key = lineKey(item);
+			var row = byKey[key];
 			if (!row) {
-				row = byId[item.variant_id] = { item: item, quantity: 0, original: 0, final: 0, discount: 0, hasFree: false };
+				row = byKey[key] = { key: key, item: item, quantity: 0, original: 0, final: 0, discount: 0, hasFree: false };
 				rows.push(row);
 			}
 			row.quantity += item.quantity;
@@ -1471,34 +1536,40 @@
 
 	/* Free pouches on the refill row, from Shopify's numbers only: the
 	   discount on its lines over one pouch's price, rounded down (a pack
-	   price takes off less than a pouch). Never more than the kits in the
-	   cart, as a guard: the offer is one free pouch per kit. */
+	   price takes off less than a pouch). Never more than the kits on the
+	   refill plan in the cart, as a guard: the offer is one free pouch with
+	   a plan kit. */
 	function freePouches(row) {
 		if (!row.item.original_price) return 0;
-		return Math.min(Math.floor(row.discount / row.item.original_price), kitQty(currentCart));
+		return Math.min(Math.floor(row.discount / row.item.original_price), kitCount(currentCart, true));
 	}
 
-	/* One row per variant. The refill row carries the gift chip and holds
-	   its free count, which − stops at: the kit sync would put those
-	   pouches straight back. The thumbnail sits beside the name, so the
-	   image only speaks when the merchant has written an alt on it. */
+	/* One row per variant bought once, and one per variant on a plan. The
+	   refill row (pouches bought once) carries the gift chip and holds its
+	   free count, which − stops at: the kit sync would put those pouches
+	   straight back. A plan row says what the plan is under its name, shows
+	   its quantity as a number with no plus and minus, and keeps the bin.
+	   The thumbnail sits beside the name, so the image only speaks when the
+	   merchant has written an alt on it. */
 	function rowMarkup(row) {
 		var item = row.item;
 		var known = catalogue[item.variant_id] || {};
-		var isRefill = item.handle === REFILL_HANDLE;
+		var onPlan = isPlan(item);
+		var isRefill = item.handle === REFILL_HANDLE && !onPlan;
 		var free = isRefill ? freePouches(row) : 0;
 		var single = typeof known.single === 'boolean' ? known.single : item.product_has_only_default_variant;
 		var cartImg = item.featured_image && item.featured_image.url ? item.featured_image : null;
 		var src = known.thumb || (cartImg ? sizedImg(cartImg.url, '240x') : '');
 		var alt = known.thumb ? known.thumbAlt : (cartImg && cartImg.alt);
 		return lineRow({
-			attrs: 'data-variant="' + item.variant_id + '" data-rank="' + rank(item.handle) + '"' + (isRefill ? ' data-free="' + free + '"' : '') + (row.hasFree ? ' data-has-free' : ''),
+			attrs: 'data-row="' + row.key + '" data-rank="' + rank(item.handle) + '"' + (onPlan ? ' data-plan' : '') + (isRefill ? ' data-free="' + free + '"' : '') + (row.hasFree ? ' data-has-free' : ''),
 			url: item.url,
 			img: src ? imgTag(src, alt || '') : '',
 			name: known.name || brandTitle(item.product_title),
-			props: !single && item.variant_title ? '<p class="text-copy text-sm mt-0.5">' + escHtml(item.variant_title) + '</p>' : '',
+			props: (!single && item.variant_title ? '<p class="text-copy text-sm mt-0.5">' + escHtml(item.variant_title) + '</p>' : '')
+				+ (onPlan ? planLine(item.handle, item.selling_plan_allocation.selling_plan.name) : ''),
 			chip: isRefill ? giftChip(free, row.final) : '',
-			controls: qtyMarkup(row.quantity, true, isRefill && row.quantity <= free) + removeMarkup(),
+			controls: (onPlan ? qtyMarkup(row.quantity, false) : qtyMarkup(row.quantity, true, isRefill && row.quantity <= free)) + removeMarkup(),
 			price: priceBlock(row.original, row.final)
 		});
 	}
@@ -1606,11 +1677,11 @@
 		}
 		if (isOpen && hasItems) mountExpress();
 
-		/* Build the rows. Rows carry their variant id, which is what a tap is
-		   resolved against; the update call still goes by line position. A
-		   control that had focus gets it back on the new row. */
+		/* Build the rows. Rows carry their key (data-row, see lineKey), which
+		   is what a tap is resolved against; the update call still goes by
+		   line position. A control that had focus gets it back on the new row. */
 		var focused = focusedControl();
-		itemsEl.innerHTML = variantRows(cart).map(rowMarkup).join('');
+		itemsEl.innerHTML = cartRows(cart).map(rowMarkup).join('');
 
 		paintPending();
 		restoreFocus(focused);
@@ -1627,20 +1698,22 @@
 		if (!currentCart) return;
 		var ops = inflight.concat(pending);
 		var qty = ops.length ? planQuantities(currentCart, ops).qty : currentCart.items.map(function (item) { return item.quantity; });
-		/* What each variant's row will hold: its lines as planned, plus adds on their way */
+		/* What each row will hold: its lines as planned, plus adds on their way */
 		var want = {};
 		currentCart.items.forEach(function (item, i) {
-			want[item.variant_id] = (want[item.variant_id] || 0) + qty[i];
+			var key = lineKey(item);
+			want[key] = (want[key] || 0) + qty[i];
 		});
 		var fresh = [];
 		pendingAdds.forEach(function (add) {
-			if (want[add.id] !== undefined) { want[add.id] += add.quantity; return; }
-			var same = fresh.filter(function (f) { return f.id === add.id; })[0];
+			var key = addKey(add);
+			if (want[key] !== undefined) { want[key] += add.quantity; return; }
+			var same = fresh.filter(function (f) { return addKey(f) === key; })[0];
 			if (same) same.quantity += add.quantity;
-			else fresh.push({ id: add.id, quantity: add.quantity });
+			else fresh.push({ id: add.id, quantity: add.quantity, selling_plan: add.selling_plan });
 		});
-		itemsEl.querySelectorAll('[data-variant]').forEach(function (row) {
-			var n = want[row.getAttribute('data-variant')] || 0;
+		itemsEl.querySelectorAll('[data-row]').forEach(function (row) {
+			var n = want[row.getAttribute('data-row')] || 0;
 			row.querySelector('[data-line-qty]').textContent = n;
 			row.classList.toggle('hidden', n === 0);
 			/* − stops at the free pouches, here as the row will be once Shopify answers */
@@ -1679,19 +1752,22 @@
 	}
 
 	/* The second-kit offer, from the planned quantities so it follows a tap
-	   at once: shown while exactly one kit is in the cart and none is on
-	   its way. While it shows the refill upsell stands aside; otherwise the
-	   refill upsell keeps render()'s verdict. Nothing here runs without the
-	   row, so the refill upsell behaves as it always has. */
+	   at once: shown while exactly one kit bought once is in the cart and
+	   none is on its way (a kit on the refill plan is not counted: the pack
+	   offers are for kits bought once). While it shows the refill upsell
+	   stands aside; otherwise the refill upsell keeps render()'s verdict.
+	   Nothing here runs without the row, so the refill upsell behaves as it
+	   always has. */
 	function refreshUpsells(want, fresh, showRows) {
 		if (!secondKitEl) return;
 		var kits = 0;
 		var kitPending = false;
-		Object.keys(want).forEach(function (id) {
-			if (variantHandle(id) === KIT_HANDLE) kits += want[id];
+		/* A key with no ":" is a variant bought once. */
+		Object.keys(want).forEach(function (key) {
+			if (key.indexOf(':') < 0 && variantHandle(key) === KIT_HANDLE) kits += want[key];
 		});
 		fresh.forEach(function (add) {
-			if (variantHandle(add.id) === KIT_HANDLE) { kits += add.quantity; kitPending = true; }
+			if (!add.selling_plan && variantHandle(add.id) === KIT_HANDLE) { kits += add.quantity; kitPending = true; }
 		});
 		var secondShown = showRows && kits === 1 && !kitPending;
 		if (!secondShown) handOffFocus(secondKitEl);
@@ -1711,7 +1787,7 @@
 	   as a binned row does: to a kit row's +, else the close button. */
 	function handOffFocus(box) {
 		if (box.classList.contains('hidden') || !box.contains(document.activeElement)) return;
-		var plus = itemsEl.querySelector('[data-variant]:not(.hidden) [data-qty-change="1"]');
+		var plus = itemsEl.querySelector('[data-row]:not(.hidden) [data-qty-change="1"]');
 		(plus || closeBtn).focus({ preventScroll: true });
 	}
 
@@ -1725,22 +1801,22 @@
 
 	/* ── Focus across a re-render ──
 	   A render rebuilds the rows, which would drop keyboard focus. The
-	   control that had it is noted first and focused again on its variant's
-	   new row (+ when − has just been switched off); a binned row hands
-	   focus to the close button. */
+	   control that had it is noted first and focused again on the new row
+	   with its key (+ when − has just been switched off); a binned row
+	   hands focus to the close button. */
 	function focusedControl() {
 		var el = document.activeElement;
-		var row = el && itemsEl.contains(el) ? el.closest('[data-variant]') : null;
+		var row = el && itemsEl.contains(el) ? el.closest('[data-row]') : null;
 		if (!row) return null;
 		return {
-			variant: row.getAttribute('data-variant'),
+			key: row.getAttribute('data-row'),
 			selector: el.hasAttribute('data-line-remove') ? '[data-line-remove]' : '[data-qty-change="' + el.getAttribute('data-qty-change') + '"]'
 		};
 	}
 
 	function restoreFocus(focused) {
 		if (!focused) return;
-		var row = itemsEl.querySelector('[data-variant="' + focused.variant + '"]:not(.hidden)');
+		var row = itemsEl.querySelector('[data-row="' + focused.key + '"]:not(.hidden)');
 		var el = row && row.querySelector(focused.selector);
 		if (el && el.disabled) el = row.querySelector('[data-qty-change="1"]');
 		(el || closeBtn).focus({ preventScroll: true });
@@ -1748,32 +1824,32 @@
 
 	/* ── Quantity change / remove (event delegation) ──
 	   A tap is parked, painted, and sent with any others that follow within
-	   FLUSH_DELAY as one update call. It acts on the row's variant: + adds
-	   one, − takes one off (a paid pouch first), the bin clears every line
-	   of the variant. */
+	   FLUSH_DELAY as one update call. It acts on the row: + adds one, −
+	   takes one off (a paid pouch first), the bin clears every line of the
+	   row. A plan row has the bin alone. */
 	itemsEl.addEventListener('click', function (e) {
 		var qtyBtn = e.target.closest('[data-qty-change]');
 		var removeBtn = e.target.closest('[data-line-remove]');
-		var row = e.target.closest('[data-variant]');
+		var row = e.target.closest('[data-row]');
 		if (!row || (!qtyBtn && !removeBtn) || !currentCart) return;
 		if (qtyBtn && qtyBtn.disabled) return;
 
-		var variantId = parseInt(row.getAttribute('data-variant'), 10);
-		if (firstIndexOfVariant(currentCart, variantId) < 0) return;
+		var key = row.getAttribute('data-row');
+		if (!anchorLine(currentCart, key)) return;
 		errorMsg = '';
 
 		if (removeBtn) {
 			/* Binning free pouches is a choice, remembered for this session
-			   so the next add-to-cart does not put them straight back. */
+			   so the cart page's top-up does not put them straight back. */
 			if (row.hasAttribute('data-has-free') || parseInt(row.getAttribute('data-free'), 10) > 0) markGiftRemoved();
-			addOp({ variantId: variantId, delta: 0, remove: true });
+			addOp({ key: key, delta: 0, remove: true });
 		} else {
-			addOp({ variantId: variantId, delta: parseInt(qtyBtn.getAttribute('data-qty-change'), 10), remove: false });
+			addOp({ key: key, delta: parseInt(qtyBtn.getAttribute('data-qty-change'), 10), remove: false });
 		}
 	});
 
 	function addOp(op) {
-		var same = pending.filter(function (p) { return p.variantId === op.variantId; })[0];
+		var same = pending.filter(function (p) { return p.key === op.key; })[0];
 		if (same) {
 			same.delta += op.delta;
 			same.remove = same.remove || op.remove;
@@ -1826,12 +1902,12 @@
 
 	/* ── The cart page ──
 	   /cart is where a visitor lands who adds to cart or taps the cart icon
-	   before this script has loaded (slow signal) or without JS: the kit
-	   goes in alone, without the free pouch an add through the drawer sends
-	   along. So on /cart, once on load, the pouches the kits are owed go in,
-	   worked out by the add path's own sum (giftToAdd: one a kit while the
-	   offer runs, none for a visitor who binned the gift this session, paid
-	   pouches left alone), and the cart settles as on any page. The page is
+	   before this script has loaded (slow signal) or without JS: a kit on
+	   the refill plan goes in alone, without the free pouch an add through
+	   the drawer sends along. So on /cart, once on load, the pouch a plan
+	   kit is owed goes in, worked out by the add path's own sum (giftToAdd:
+	   paid pouches left alone), though not for a visitor who binned the
+	   gift this session, and the cart settles as on any page. The page is
 	   Liquid (sections/cart.liquid); whenever the drawer renders a cart the
 	   page does not show (that top-up, or a change made in the drawer opened
 	   over the page), the page's section is drawn again from Shopify. */
@@ -1839,10 +1915,9 @@
 	var cartPageFetch = 0;
 
 	function topUpCartPage(cart) {
-		var giftId = offerGiftId();
-		var owed = cart && cart.items && kitQty(cart) > 0 ? giftToAdd(cart, giftId, 0) : 0;
+		var owed = cart && cart.items && !giftRemoved() ? giftToAdd(cart, PLAN_POUCH_ID, 0) : 0;
 		if (owed < 1) return settle(cart);
-		return postJson(ROOT + 'cart/add.js', { items: [{ id: giftId, quantity: owed }] })
+		return postJson(ROOT + 'cart/add.js', { items: [{ id: PLAN_POUCH_ID, quantity: owed }] })
 			.then(function () { return readCart(); })
 			.then(settle);
 	}
@@ -1870,38 +1945,40 @@
 			.catch(function () {});
 	}
 
-	/* Taking the pouches below the kits on the page (its Remove link, or a
-	   lower quantity sent with Update or Checkout) is the visitor saying no
-	   to the gift, as the bin is in the drawer, so the next load does not
-	   put them back. Read from the page's own lines: `removed` is the line
-	   whose Remove link was followed, which sends no other change. */
+	/* Taking the pouches below the plan kits on the page (its Remove link,
+	   or a lower quantity sent with Update or Checkout) is the visitor
+	   saying no to the gift, as the bin is in the drawer, so the next load
+	   does not put them back. Read from the page's own lines (a line on a
+	   plan is marked data-plan): the pouches are those bought once, the
+	   kits those on the plan. `removed` is the line whose Remove link was
+	   followed, which sends no other change. */
 	function notePageGiftChoice(form, removed) {
-		var giftId = offerGiftId();
-		if (!giftId || !form) return;
+		if (!PLAN_POUCH_ID || !form) return;
 		var before = 0;
 		var after = 0;
 		var kits = 0;
 		form.querySelectorAll('[data-cart-page-line]').forEach(function (line) {
 			var input = line.querySelector('input[name^="updates["]');
 			if (!input) return;
+			var onPlan = line.hasAttribute('data-plan');
 			var was = parseInt(input.defaultValue, 10) || 0;
 			var now = removed ? (line === removed ? 0 : was) : Math.max(0, parseInt(input.value, 10) || 0);
-			if (parseInt(line.getAttribute('data-variant-id'), 10) === giftId) { before += was; after += now; }
-			if (KIT_HANDLE && line.getAttribute('data-handle') === KIT_HANDLE) kits += now;
+			if (!onPlan && parseInt(line.getAttribute('data-variant-id'), 10) === PLAN_POUCH_ID) { before += was; after += now; }
+			if (onPlan && KIT_HANDLE && line.getAttribute('data-handle') === KIT_HANDLE) kits += now;
 		});
 		if (after < before && after < kits) markGiftRemoved();
 	}
 
-	/* The pouches follow the kits down on the page as they do in the drawer:
-	   kits lowered with Update or Checkout take the pouches with them, by
-	   the drawer's own rule (pouchesFollowingKits), so no pouch is left
-	   behind, charged, once it has no kit to be free with. Not for a
+	/* The pouch follows the plan kit down on the page as it does in the
+	   drawer: a plan kit taken off (its Remove link, below) takes its pouch
+	   with it, by the drawer's own rule (pouchesFollowingKits), so with
+	   pouches to spare none is left behind for the kit that went. Not for a
 	   visitor who binned the gift this session, and not when the visitor
 	   changed the pouches themselves: then their number stands. With the
 	   pouches over several lines the page cannot tell the free one, so the
 	   last line gives first; Shopify prices the free ones again either way. */
 	function followKitsOnPage(form) {
-		var giftId = offerGiftId();
+		var giftId = PLAN_POUCH_ID;
 		if (!giftId || !KIT_HANDLE || giftRemoved()) return;
 		var kitDelta = 0;
 		var pouches = 0;
@@ -1910,10 +1987,11 @@
 		form.querySelectorAll('[data-cart-page-line]').forEach(function (line) {
 			var input = line.querySelector('input[name^="updates["]');
 			if (!input) return;
+			var onPlan = line.hasAttribute('data-plan');
 			var was = parseInt(input.defaultValue, 10) || 0;
 			var now = Math.max(0, parseInt(input.value, 10) || 0);
-			if (line.getAttribute('data-handle') === KIT_HANDLE) kitDelta += now - was;
-			if (parseInt(line.getAttribute('data-variant-id'), 10) === giftId) {
+			if (onPlan && line.getAttribute('data-handle') === KIT_HANDLE) kitDelta += now - was;
+			if (!onPlan && parseInt(line.getAttribute('data-variant-id'), 10) === giftId) {
 				pouches += was;
 				pouchInputs.push(input);
 				if (now !== was) pouchesEdited = true;
@@ -1929,9 +2007,10 @@
 	}
 
 	if (cartPage) {
-		/* Remove on a kit line goes through the form (its quantity to 0), so
-		   the pouches follow it as above; Remove on any other line stays
-		   Shopify's own link. A click that opens a new tab is left alone. */
+		/* Remove on the line of a kit on the refill plan goes through the form
+		   (its quantity to 0), so its pouch follows it as above; Remove on any
+		   other line stays Shopify's own link. A click that opens a new tab is
+		   left alone. */
 		document.addEventListener('click', function (e) {
 			var link = e.target.closest && e.target.closest('[data-cart-page-remove]');
 			if (!link) return;
@@ -1939,7 +2018,7 @@
 			var line = link.closest('[data-cart-page-line]');
 			var input = line && line.querySelector('input[name^="updates["]');
 			var plain = e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
-			if (form && input && plain && KIT_HANDLE && line.getAttribute('data-handle') === KIT_HANDLE) {
+			if (form && input && plain && KIT_HANDLE && line.getAttribute('data-handle') === KIT_HANDLE && line.hasAttribute('data-plan')) {
 				e.preventDefault();
 				input.value = '0';
 				if (typeof form.requestSubmit === 'function') {

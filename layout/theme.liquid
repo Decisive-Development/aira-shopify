@@ -38,11 +38,22 @@
       same source the gallery <img> uses, so the preload is always consumed.
       The refill gallery drops images assigned to other variants, so its
       first image is not known here and is left to the parser.
+      On the Arabic site the gallery opens on the product's Arabic gallery
+      when it has one (snippets/product-gallery), so the hero is chosen the
+      same way here.
     {% endcomment %}
-    {%- if request.page_type == 'product' and template.suffix == blank and product.featured_media.media_type == 'image' -%}
-      {%- capture hero_srcset -%}{%- render 'hero-image-candidates', image: product.featured_media, field: 'srcset' -%}{%- endcapture -%}
-      {%- capture hero_sizes -%}{%- render 'hero-image-candidates', field: 'sizes' -%}{%- endcapture -%}
-      {{ product.featured_media | image_url: width: 1080 | preload_tag: as: 'image', fetchpriority: 'high', imagesrcset: hero_srcset, imagesizes: hero_sizes }}
+    {%- if request.page_type == 'product' and template.suffix == blank -%}
+      {%- liquid
+        assign hero_media = product.featured_media
+        if request.locale.iso_code == 'ar' and product.metafields.custom.gallery_ar.value != blank
+          assign hero_media = product.metafields.custom.gallery_ar.value | first
+        endif
+      -%}
+      {%- if hero_media.media_type == 'image' -%}
+        {%- capture hero_srcset -%}{%- render 'hero-image-candidates', image: hero_media, field: 'srcset' -%}{%- endcapture -%}
+        {%- capture hero_sizes -%}{%- render 'hero-image-candidates', field: 'sizes' -%}{%- endcapture -%}
+        {{ hero_media | image_url: width: 1080 | preload_tag: as: 'image', fetchpriority: 'high', imagesrcset: hero_srcset, imagesizes: hero_sizes }}
+      {%- endif -%}
     {%- endif -%}
 
     {% comment %}
