@@ -24,6 +24,9 @@
 	files). On Arabic pages a list with something in it takes the place of
 	media, in its own order; an empty one leaves the gallery as it is in
 	English. The preload in layout/theme.liquid makes the same choice.
+	A file in that list has no alt text unless someone typed one under
+	Content > Files, so a picture without one takes the product's name, as
+	product media does by itself.
 
 	Params:
 	  media        {Array}   product.media or product.images (required)
@@ -71,6 +74,7 @@
 		assign count = count | plus: 1
 		assign kind = item.media_type | default: 'image'
 		assign thumb_image = item.preview_image | default: item
+		assign item_alt = item.alt | default: product.title
 	-%}
 	{%- capture gallery_srcset -%}{%- render 'hero-image-candidates', image: item, field: 'srcset' -%}{%- endcapture -%}
 
@@ -100,7 +104,7 @@
 						class: 'w-full h-full object-cover',
 						srcset: gallery_srcset,
 						sizes: gallery_sizes,
-						alt: item.alt
+						alt: item_alt
 				}}
 			{%- else -%}
 				{{
@@ -112,7 +116,7 @@
 						class: 'w-full h-full object-cover',
 						srcset: gallery_srcset,
 						sizes: gallery_sizes,
-						alt: item.alt
+						alt: item_alt
 				}}
 			{%- endif -%}
 		</div>
