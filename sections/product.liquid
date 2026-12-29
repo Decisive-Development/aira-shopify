@@ -114,14 +114,13 @@
 			if plan_first < current_variant.price
 				assign plan_cuts_first = true
 			endif
-			# The switch's state when the page opens: the section's setting.
-			assign plan_on = section.settings.plan_default_on
+			# The switch is on when the page opens, wherever the block shows.
+			assign plan_on = true
 		endif
 	endif
 
 	comment
-		The plan's switch is on when the page opens (Tom, 29 Dec 2026), unless
-		"Refill plan on when the page opens" is unticked in this section. The
+		The plan's switch is on when the page opens (Tom, 29 Dec 2026). The
 		server prints that state whole, from the values here: the switch, the
 		kit's price in the card, the button and the sticky bar, the struck
 		value, the plan's id in the form and the pouch's id on it. So nothing
@@ -1679,17 +1678,6 @@
 			"label": "Free gift variant",
 			"default": "30",
 			"info": "Variant title to add, e.g. 30. Falls back to the first available variant. The refill plan's free pouch is picked the same way, from the refill product."
-		},
-		{
-			"type": "header",
-			"content": "Refill plan"
-		},
-		{
-			"type": "checkbox",
-			"id": "plan_default_on",
-			"label": "Refill plan on when the page opens",
-			"default": true,
-			"info": "The plan's switch in the kit's card starts on, so the page opens on the plan's price and the visitor can switch it off. Untick to open on the kit bought once. Only matters while the plan's switch shows."
 		},
 		{
 			"type": "header",
