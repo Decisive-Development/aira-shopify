@@ -696,6 +696,26 @@
     font-weight: 600;
   }
 
+  /* No italics on Arabic text, anywhere (hard rule 10). Keyed on the
+     language, not on a class: :lang(ar) is every element whose language is
+     Arabic, so the whole of an /ar page, the language switcher's Arabic
+     label on the English pages, and words a script writes after load. A
+     lang="en" island inside an Arabic page keeps its italics.
+     The Arabic face has no italic cut, so a browser asked for one slants
+     the upright letters itself. This has to beat the .italic utility, the
+     browser's own italics on em, i, cite and address, the sections' own
+     style blocks, policy text typed in the admin and inline styles. From
+     the base layer it can outrank none of them by order or specificity, so
+     it is !important: an important declaration beats every normal one
+     whatever its layer, and between important ones the earlier layer wins,
+     so from here it also beats an important utility or an unlayered
+     important rule. Tom, 2026-12-29. */
+  :lang(ar),
+  :lang(ar)::before,
+  :lang(ar)::after {
+    font-style: normal !important;
+  }
+
   /* Product card description — style Shopify rich-text HTML */
   .product-card-description {
     overflow-wrap: break-word;
