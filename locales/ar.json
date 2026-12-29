@@ -91,6 +91,7 @@
       "add_four_to_cart": "أضف 4 مجموعات · {{ price }}",
       "add_three_to_cart": "أضف 3 مجموعات · {{ price }}",
       "add_to_cart_price": "أضف إلى السلة · {{ price }}",
+      "card_pairs_line": "مع 30 زوجًا من اللاصقات",
       "countdown_by": "اطلب قبل {{ time }} {{ day }} ليصلك في {{ date }}",
       "countdown_left": "متبقٍ للطلب ليصلك في {{ date }}",
       "countdown_min": "د",
@@ -103,6 +104,12 @@
       "picker_group_label": "اختر مجموعتك",
       "pill_best_value": "الأوفر",
       "pill_three_kits": "اشترِ مجموعتين والثالثة مجانًا",
+      "plan_label": "اشتراك اللاصقات",
+      "plan_percent_off": "خصم {{ percent }}%",
+      "plan_point_flexible": "تخطَّ شحنة أو أوقف مؤقتًا أو ألغِ في أي وقت",
+      "plan_point_per_use": "{{ amount }} فقط لكل استخدام",
+      "plan_point_pouch_html": "<strong>عبوة لاصقات إضافية مجانًا</strong> مع طلبك اليوم",
+      "plan_point_refills_amount": "60 زوجًا كل شهرين بسعر {{ amount }} بعد {{ saving }}",
       "sale_offer_block": "آخر يوم لعروض سايبر مونداي",
       "sticky_four_kits": "4 مجموعات",
       "sticky_three_kits": "3 مجموعات",
@@ -313,9 +320,14 @@
       "onetime_gift_line": "+ عبوة لاصقات إضافية مجانًا بقيمة {{ amount }}"
     },
     "product_refill": {
+      "choose_refills": "اختر لاصقاتك",
       "faq_fall_off_answer": "تثبت اللاصقات طوال الليل، حتى لمن يتقلّبون كثيرًا في نومهم. ويزن موسّع الأنف المغناطيسي أقل من 2 غرام، لذلك ينسى معظم المستخدمين وجوده خلال دقائق.",
       "pack_size": "حجم العبوة",
-      "pairs": "{{ pairs }} زوجًا"
+      "pairs": "{{ pairs }} زوجًا",
+      "plan_line": "60 زوجًا كل شهرين. تخطَّ شحنة أو أوقف مؤقتًا أو ألغِ في أي وقت.",
+      "plan_save": "وفّر {{ percent }}%",
+      "plan_title": "اشتراك اللاصقات",
+      "pouch_pairs_note": "في كل عبوة 30 زوجًا."
     },
     "research_book": {
       "pages": "الصفحات",
@@ -395,6 +407,8 @@
       },
       "guarantee": "ضمان 30 ليلة",
       "increase_quantity": "زيادة الكمية",
+      "plan_line_kit": "اشتراك اللاصقات: 60 زوجًا كل شهرين بخصم 20%",
+      "plan_line_pouch": "اشتراك اللاصقات: كل شهرين بخصم 20%",
       "remove_code": "إزالة الكود {{ code }}",
       "second_kit_add": "أضف",
       "second_kit_line": "تأتي مع عبوة لاصقات إضافية مجانًا.",
