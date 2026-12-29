@@ -721,6 +721,26 @@
     font-weight: 600;
   }
 
+  /* No letter spacing on Arabic text, anywhere (hard rule 10). Keyed on the
+     language, not on a class: :lang(ar) is every element whose language is
+     Arabic, so the whole of an /ar page, the language switcher's Arabic
+     label on the English pages, and words a script writes after load. A
+     lang="en" island inside an Arabic page keeps its spacing.
+     It has to beat the tracking utilities, the component classes below
+     (.pill, .tag and the rest), the sections' own style blocks,
+     assets/policy-page.css and inline styles. From the base layer it can
+     outrank none of them by order or specificity, so it is !important: an
+     important declaration beats every normal one whatever its layer, and
+     between important ones the earlier layer wins, so from here it also
+     beats an important utility or an unlayered important rule. `normal`
+     is the initial value: the text is set as if spacing had never been
+     asked for. Tom, 2026-12-29. */
+  :lang(ar),
+  :lang(ar)::before,
+  :lang(ar)::after {
+    letter-spacing: normal !important;
+  }
+
   /* Product card description — style Shopify rich-text HTML */
   .product-card-description {
     overflow-wrap: break-word;
