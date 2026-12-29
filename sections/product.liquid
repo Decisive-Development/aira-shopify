@@ -538,9 +538,11 @@
 									and the plan block follows under the hairline. The label
 									also holds an empty cover over the whole card, so a tap anywhere
 									on the card picks it, the plan's points included (Tom, 29 Dec
-									2026). The switch and its label sit above the cover and keep
-									their own taps; the card isolates that stacking. The pack cards
-									are labels themselves.
+									2026). The cover is lifted a step (z-5): the points are faint
+									while the switch is off, and a faint list paints above anything
+									that is not lifted. The switch and its label sit above the cover
+									(z-10) and keep their own taps; the card isolates that stacking.
+									The pack cards are labels themselves.
 								{%- endcomment -%}
 								{%- liquid
 									assign kit_card_classes = 'relative isolate flex flex-col p-5 rounded-2xl border border-border bg-bg-soft shadow-sm transition-[border-color,box-shadow,background-color] duration-200 motion-reduce:transition-none has-checked:border-main has-checked:ring-1 has-checked:ring-main has-checked:bg-bg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-3 has-[input:focus-visible]:outline-main'
@@ -553,7 +555,7 @@
 									<label class="{{ kit_label_classes }}">
 										<input type="radio" name="quantity" value="1" class="sr-only" checked data-bundle-option aria-labelledby="kit-card-one-title kit-card-one-price" aria-describedby="kit-card-one-line">
 										{{ kit_card_top }}
-										<span class="absolute inset-0 rounded-2xl" aria-hidden="true"></span>
+										<span class="absolute inset-0 z-5 rounded-2xl" aria-hidden="true"></span>
 									</label>
 									{{ kit_plan_block }}
 								</div>
