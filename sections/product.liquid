@@ -71,6 +71,7 @@
 	endcomment
 	assign plan_block = false
 	assign plan_cuts_first = false
+	assign plan_on = false
 	if plan_wanted and pouch_variant
 		assign kit_plan = product.selling_plan_groups.first.selling_plans.first
 		assign kit_plan_allocation = nil
@@ -113,7 +114,34 @@
 			if plan_first < current_variant.price
 				assign plan_cuts_first = true
 			endif
+			# The switch's state when the page opens: the section's setting.
+			assign plan_on = section.settings.plan_default_on
 		endif
+	endif
+
+	comment
+		The plan's switch is on when the page opens (Tom, 29 Dec 2026), unless
+		"Refill plan on when the page opens" is unticked in this section. The
+		server prints that state whole, from the values here: the switch, the
+		kit's price in the card, the button and the sticky bar, the struck
+		value, the plan's id in the form and the pouch's id on it. So nothing
+		swaps on load, and the script only keeps it in step with the switch
+		from there. form_gift_id is the pouch the cart drawer adds with the
+		kit: the launch offer's gift, or the plan's free pouch.
+	endcomment
+	assign form_gift_id = gift_variant.id
+	assign plan_field = ''
+	assign plan_hide_off = ''
+	assign plan_hide_on = ' hidden'
+	assign plan_slot_class = ' invisible'
+	assign plan_slot_aria = ' aria-hidden="true"'
+	if plan_on
+		assign form_gift_id = pouch_variant.id
+		assign plan_field = kit_plan.id
+		assign plan_hide_off = ' hidden'
+		assign plan_hide_on = ''
+		assign plan_slot_class = ''
+		assign plan_slot_aria = ''
 	endif
 
 	comment
@@ -306,7 +334,7 @@
 					{%- endfor -%}
 				</div>
 
-				<form action="{{ routes.cart_add_url }}" method="post" class="flex flex-col gap-5"{% if gift_variant %} data-gift-variant-id="{{ gift_variant.id }}"{% endif %}>
+				<form action="{{ routes.cart_add_url }}" method="post" class="flex flex-col gap-5"{% if form_gift_id %} data-gift-variant-id="{{ form_gift_id }}"{% endif %}>
 					<input type="hidden" name="id" value="{{ current_variant.id }}">
 					{% unless bundle_picker -%}
 					<input type="hidden" name="quantity" value="1">
@@ -314,11 +342,12 @@
 
 					{%- comment -%}
 						── Refill plan (brief of 27 Dec 2026) ──
-						Empty until the plan's switch in the kit's card is on, when the
-						script writes the kit's plan id here.
+						The kit's plan id while the plan's switch in the kit's card is
+						on, empty while it is off. The server prints the opening state
+						and the script writes it from the switch after that.
 					{%- endcomment -%}
 					{%- if plan_block -%}
-						<input type="hidden" name="selling_plan" value="" data-selling-plan-input>
+						<input type="hidden" name="selling_plan" value="{{ plan_field }}" data-selling-plan-input>
 					{%- endif -%}
 
 					<div class="flex flex-col gap-3">
@@ -345,8 +374,8 @@
 							bundle value above the price, all from the two variants'
 							prices, never typed (Tom, 2026-10-11). With the refill plan the
 							struck value is the kit and its free pouch, in a slot that is
-							always in the layout: invisible and aria-hidden until the
-							plan's switch is on, so the price under it never moves (update
+							always in the layout: invisible and aria-hidden while the
+							plan's switch is off, so the price under it never moves (update
 							2 of the brief, 28 Dec 2026).
 							The ids exist only with the 1 kit / 3 kits cards, where this
 							part is a radio's label: they give the radio a short name (name
@@ -356,12 +385,13 @@
 						{%- comment -%}
 							The kit's price, as the card, the button and the sticky bar print
 							it. Where the plan cuts the first order's price it holds both, the
-							plan's marked data-plan-show="on", and the script shows the one
-							that goes with the switch. Neither is typed.
+							plan's marked data-plan-show="on": the one that goes with the
+							switch shows, from the server on load and from the script after.
+							Neither is typed.
 						{%- endcomment -%}
 						{%- capture kit_price_now -%}
 							{%- if plan_cuts_first -%}
-								<span data-plan-show="off">{%- render 'price', cents: current_variant.price -%}</span><span data-plan-show="on" hidden>{%- render 'price', cents: plan_first -%}</span>
+								<span data-plan-show="off"{{ plan_hide_off }}>{%- render 'price', cents: current_variant.price -%}</span><span data-plan-show="on"{{ plan_hide_on }}>{%- render 'price', cents: plan_first -%}</span>
 							{%- else -%}
 								{%- render 'price', cents: current_variant.price -%}
 							{%- endif -%}
@@ -383,7 +413,7 @@
 										{%- assign bundle_value = current_variant.price | plus: gift_variant.price -%}
 										<span class="text-highlight text-sm font-semibold line-through block">{%- render 'price', cents: bundle_value -%}</span>
 									{%- elsif plan_block -%}
-										<span class="text-highlight text-sm font-semibold line-through block invisible" data-plan-slot aria-hidden="true">{%- render 'price', cents: plan_full_value -%}</span>
+										<span class="text-highlight text-sm font-semibold line-through block{{ plan_slot_class }}" data-plan-slot{{ plan_slot_aria }}>{%- render 'price', cents: plan_full_value -%}</span>
 									{%- endif -%}
 									<span class="font-heading font-bold text-title text-xl md:text-2xl block"{% if bundle_picker %} id="kit-card-one-price"{% endif %}>{{ kit_price_now }}</span>
 								</div>
@@ -394,11 +424,11 @@
 							── The kit's card, refill plan block ──
 							Under a hairline, 14px either side of it: the label with the
 							switch at the end side, then four bullet points. The switch is
-							a button with role="switch", off on load, and the label is its
-							<label>, so its text toggles it too. Both sit above the card's
-							cover (see the kit's card below), so a tap on them is theirs
-							and a tap anywhere else in the block picks the card. Turning the
-							switch moves
+							a button with role="switch", on when the page opens (plan_on,
+							at the top of this file), and the label is its <label>, so its
+							text toggles it too. Both sit above the card's cover (see the
+							kit's card below), so a tap on them is theirs and a tap
+							anywhere else in the block picks the card. Turning the switch moves
 							nothing on the page (update 2 of the brief, 28 Dec 2026): the
 							points read the same either way, and what follows the switch
 							keeps its box. With the switch off the points are faint, at
@@ -424,7 +454,7 @@
 										<button
 											type="button"
 											role="switch"
-											aria-checked="false"
+											aria-checked="{{ plan_on }}"
 											aria-labelledby="kit-plan-label"
 											id="kit-plan-switch"
 											class="group/switch relative z-10 shrink-0 w-11.5 h-7 rounded-full bg-main/60 aria-checked:bg-highlight cursor-pointer transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-main"
@@ -914,7 +944,8 @@
 	the kit plus the gift pouch, from the variants, like the card above.
 	With the refill plan the offer note and the struck value (the kit and its
 	free pouch) are for a kit on the plan: both carry data-plan-show="on" and
-	the script shows them while the plan's switch is on.
+	show while the plan's switch is on, from the server on load and from the
+	script after.
 {%- endcomment -%}
 <div
 	class="fixed bottom-0 inset-x-0 z-40 bg-secondary px-4 py-2 flex flex-col gap-2 lg:hidden translate-y-full transition-transform duration-300"
@@ -928,7 +959,7 @@
 				{%- if section.settings.offer_enabled -%}
 					<span class="text-xs font-bold text-highlight ms-1"{% if bundle_picker %} data-sticky-offer{% endif %}>{{ section.settings.sticky_offer_text }}</span>
 				{%- elsif plan_block -%}
-					<span class="text-xs font-bold text-highlight ms-1" data-plan-show="on" hidden>{{ section.settings.sticky_offer_text }}</span>
+					<span class="text-xs font-bold text-highlight ms-1" data-plan-show="on"{{ plan_hide_on }}>{{ section.settings.sticky_offer_text }}</span>
 				{%- endif -%}
 			{%- endif -%}
 		</p>
@@ -937,7 +968,7 @@
 				{%- assign sticky_bundle_value = current_variant.price | plus: gift_variant.price -%}
 				<span class="text-base font-semibold text-highlight line-through"{% if bundle_picker %} data-sticky-struck{% endif %}>{%- render 'price', cents: sticky_bundle_value -%}</span>
 			{%- elsif plan_block -%}
-				<span class="text-base font-semibold text-highlight line-through" data-plan-show="on" hidden>{%- render 'price', cents: plan_full_value -%}</span>
+				<span class="text-base font-semibold text-highlight line-through" data-plan-show="on"{{ plan_hide_on }}>{%- render 'price', cents: plan_full_value -%}</span>
 			{%- endif -%}
 			{%- if bundle_picker -%}
 				{%- comment -%} One price per quantity (the family pack's too while its card shows), the script shows the picked one (1 kit on load): never retyped. {%- endcomment -%}
@@ -1182,6 +1213,11 @@
 		return !!planSwitch && planSwitch.getAttribute('aria-checked') === 'true';
 	}
 
+	/* What the switch is for one kit: how the page opened (on, Tom, 29 Dec
+	   2026), then whatever the visitor last set. A pack turns the switch off
+	   without changing this, so one kit puts the switch back where it was. */
+	var planWanted = planOn();
+
 	function applyPlan() {
 		if (!planSwitch) return;
 		var on = planOn();
@@ -1236,8 +1272,9 @@
 			var pack = qty > 1;
 			var key = String(qty);
 			/* A pack and the plan never go together: here, and when a browser
-			   restores a picked pack on a return or a reload. */
-			if (pack) switchPlan(false);
+			   restores a picked pack on a return or a reload. Back on one kit
+			   the switch returns to where the visitor left it. */
+			switchPlan(pack ? false : planWanted);
 			/* The button's labels are read each time: the drawer rebuilds the
 			   button's markup after an add, and "Sold out" has none. */
 			function showPicked(el) { el.hidden = el.getAttribute('data-pick-qty') !== key; }
@@ -1269,6 +1306,7 @@
 		/* The label is the switch's <label>, so a click on its text lands here too. */
 		planSwitch.addEventListener('click', function () {
 			var on = !planOn();
+			planWanted = on;
 			var one = on && picker ? picker.querySelector('[data-bundle-option][value="1"]') : null;
 			if (one && !one.checked) {
 				one.checked = true;
@@ -1639,6 +1677,17 @@
 			"label": "Free gift variant",
 			"default": "30",
 			"info": "Variant title to add, e.g. 30. Falls back to the first available variant. The refill plan's free pouch is picked the same way, from the refill product."
+		},
+		{
+			"type": "header",
+			"content": "Refill plan"
+		},
+		{
+			"type": "checkbox",
+			"id": "plan_default_on",
+			"label": "Refill plan on when the page opens",
+			"default": true,
+			"info": "The plan's switch in the kit's card starts on, so the page opens on the plan's price and the visitor can switch it off. Untick to open on the kit bought once. Only matters while the plan's switch shows."
 		},
 		{
 			"type": "header",
